@@ -26,12 +26,31 @@ if python3 "$KIT/scripts/new-app.py" --id kitdemo --latin KitDemo --name "При
   echo "new-app перезаписал готовое приложение без --force" >&2
   exit 1
 fi
-# Занятые порты и метки других приложений — отказ.
-if python3 "$KIT/scripts/new-app.py" --id other --latin Other --name "Другое" --acc "Другое" --gen "Другого" \
-  --tag PLK --tcp 47592 --udp 47593 --desc "Другое" --kit-rev 0000000 "$WORK/other" 2> /dev/null; then
-  echo "new-app взял метку «Полки»" >&2
-  exit 1
-fi
+# Занятые названия, порты и метки других приложений — отказ.
+refuse() {
+  local why="$1"
+  shift
+  if python3 "$KIT/scripts/new-app.py" "$@" --name "Другое" --acc "Другое" --gen "Другого" --desc "Другое" \
+    --kit-rev 0000000 "$WORK/other" 2> /dev/null; then
+    echo "new-app $why" >&2
+    exit 1
+  fi
+}
+refuse "взял метку «Полки»" --id other --latin Other --tag PLK --tcp 47592 --udp 47593
+refuse "взял метку «Моста»" --id other --latin Other --tag MST --tcp 47592 --udp 47593
+refuse "взял порт «Ящика»" --id other --latin Other --tag OTH --tcp 47520 --udp 47593
+refuse "взял порт «Моста» 1.1.0" --id other --latin Other --tag OTH --tcp 47592 --udp 47801
+refuse "создал «Полку» заново" --id polka --latin Polka --tag PLK --tcp 47510 --udp 47511
+refuse "создал bridge — название «Моста» 1.1.0" --id bridge --latin Bridge --tag OTH --tcp 47592 --udp 47593
+refuse "создал «Мост» с чужой меткой" --id most --latin Most --tag OTH --tcp 47810 --udp 47811
+refuse "создал «Мост» с чужими портами" --id most --latin Most --tag MST --tcp 47592 --udp 47593
+[ ! -e "$WORK/other" ] || { echo "new-app начал писать файлы, хотя отказал" >&2; exit 1; }
+
+# Приложение из списка занятых — только со своими меткой и портами.
+python3 "$KIT/scripts/new-app.py" --id most --latin Most --name "Мост" --acc "Мост" --gen "Моста" \
+  --tag MST --tcp 47810 --udp 47811 --desc "Мост" --kit-rev 0000000 "$WORK/most" > /dev/null
+grep -q 'tcp_port: 47810' "$WORK/most/crates/most-core/src/lib.rs"
+grep -q 'magic: \*b"MSTL"' "$WORK/most/crates/most-core/src/lib.rs"
 
 grep -q 'kitdemo-db-key-v1' "$WORK/demo/app/src-tauri/src/names.rs"
 grep -q 'name: "Пример", name_acc: "Пример", name_gen: "Примера", feminine: false' "$WORK/demo/crates/kitdemo-core/src/lib.rs"
