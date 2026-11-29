@@ -1,6 +1,6 @@
 [package]
 name = "kit-tauri"
-description = "Общая часть приложений на Tauri: вход по PIN-коду, отпечатку и Windows Hello, блокировка, связь по Wi-Fi и облако в приложении"
+description = "Общая часть приложений на Tauri: вход по PIN-коду, отпечатку и Windows Hello, блокировка, связь по Wi-Fi и облако в приложении, значок в трее"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -23,6 +23,15 @@ tauri-plugin-opener = "2"
 # Вход по отпечатку — только на телефоне. Сам плагин подключает приложение.
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-biometric = "2"
+
+# Значок в трее и запуск вместе с компьютером (признак `tray`) — только компьютер. Плагин автозапуска
+# подключает приложение (с аргументом `tray::HIDDEN`).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-autostart = { version = "2", optional = true }
+
+[features]
+# Значок в трее и запуск вместе с компьютером (`tray`): для приложений, которые работают в фоне.
+tray = ["tauri/tray-icon", "dep:tauri-plugin-autostart"]
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
