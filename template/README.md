@@ -51,8 +51,10 @@ cd app && npm run build
 
 ## Иконка
 
-Иконка — заготовка kit. Своя: заменить `app/app-icon.svg` и выполнить в `app/`
-`npx tauri icon app-icon.svg -o src-tauri/icons`.
+Иконка — заготовка kit в общем стиле значков (kit, `docs/design.md`, «Значок приложения»: тёмно-синий
+скруглённый квадрат, один предмет плоскими фигурами в цветах «Кармана»). Своя: заменить `app/app-icon.svg`
+и выполнить в `app/` `npx tauri icon app-icon.svg -o src-tauri/icons`; фон адаптивного значка Android
+(`src-tauri/icons/android/values/ic_launcher_background.xml`) оставить `#15232D`.
 
 ## Откуда взялось
 

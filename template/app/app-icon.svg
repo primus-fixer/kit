@@ -1,6 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- Иконка-заготовка: замените своей и пересоберите иконки (см. README: «Иконка»). -->
-  <rect width="1024" height="1024" rx="230" fill="#0E5A8A"/>
-  <rect x="262" y="262" width="500" height="500" rx="96" fill="none" stroke="#FFFFFF" stroke-width="64"/>
-  <path d="M262 430h500" stroke="#FFFFFF" stroke-width="64"/>
+  <!-- Значок-заготовка в общем стиле приложений kit (docs/design.md, «Значок приложения»): замените своим предметом. -->
+  <rect width="1024" height="1024" rx="224" fill="#15232D"/>
+  <circle cx="676" cy="330" r="118" fill="#F2A25C"/>
+  <path d="M220 420 A64 64 0 0 1 284 356 H740 A64 64 0 0 1 804 420 V780 A64 64 0 0 1 740 844 H284 A64 64 0 0 1 220 780 Z" fill="#E7EEF1"/>
+  <path d="M220 420 A64 64 0 0 1 284 356 H740 A64 64 0 0 1 804 420 V470 H220 Z" fill="#B4C2CA"/>
+  <rect x="296" y="550" width="300" height="28" rx="14" fill="#93A3AD"/>
+  <rect x="296" y="626" width="432" height="28" rx="14" fill="#93A3AD"/>
+  <rect x="296" y="702" width="220" height="28" rx="14" fill="#93A3AD"/>
 </svg>
