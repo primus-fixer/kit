@@ -2138,7 +2138,7 @@ dependencies = [
 
 [[package]]
 name = "kit-cloud"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "base64 0.22.1",
  "kit-core",
@@ -2149,7 +2149,7 @@ dependencies = [
 
 [[package]]
 name = "kit-core"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2168,7 +2168,7 @@ dependencies = [
 
 [[package]]
 name = "kit-secure"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "jni",
  "ndk-context",
@@ -2179,7 +2179,7 @@ dependencies = [
 
 [[package]]
 name = "kit-tauri"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "base64 0.22.1",
  "if-addrs",
