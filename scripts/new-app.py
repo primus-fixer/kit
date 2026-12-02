@@ -36,7 +36,8 @@ TAKEN_IDS = {"kit", "karman", "polka", "most", "bridge"}
 TAKEN_TAGS = {"KRM": "«Карман»", "PLK": "«Полка»"}
 TAKEN_PORTS = {47500: "«Карман»", 47501: "«Карман»", 47510: "«Полка»", 47511: "«Полка»"}
 
-KIT_CRATES = ("kit-core", "kit-secure", "kit-tauri", "kit-cloud")
+# Библиотеки kit для приложения и их папки в kit.
+KIT_CRATES = {"kit-core": "kit-core", "kit-secure": "kit-secure", "kit-tauri": "kit-tauri", "kit-cloud": "kit-cloud", "tauri-plugin-kit-update": "kit-update"}
 # Имена с двойным подчёркиванием, которые не заполняются: их подставляют Tauri и Vite.
 NOT_TOKENS = {"__TAURI_INTERNALS__", "__APP_VERSION__"}
 
@@ -116,8 +117,8 @@ def kit_sources(text: str, rel: str, args: argparse.Namespace) -> str:
     """Откуда брать kit: метка — `tag` вместо `rev`; для проверок — папка kit и свой пакет интерфейса."""
     if rel.endswith("Cargo.toml"):
         if args.kit_path:
-            for crate in KIT_CRATES:
-                path = (Path(args.kit_path).resolve() / "crates" / crate).as_posix()
+            for crate, folder in KIT_CRATES.items():
+                path = (Path(args.kit_path).resolve() / "crates" / folder).as_posix()
                 text = re.sub(rf'^({crate} = \{{ )git = "https://github.com/primus-fixer/kit", rev = "[^"]+"', rf'\g<1>path = "{path}"', text, flags=re.M)
         elif args.kit_rev.startswith("v"):
             text = text.replace(f'rev = "{args.kit_rev}"', f'tag = "{args.kit_rev}"')

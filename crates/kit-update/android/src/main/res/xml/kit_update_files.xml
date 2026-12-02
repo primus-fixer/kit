@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Установщику системы виден только скачанный APK — папка обновлений в кэше приложения. -->
+<paths>
+    <cache-path name="kit-update" path="kit-update/" />
+</paths>

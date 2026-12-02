@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Установка обновления: APK, скачанный приложением, открывает установщик системы (спрашивает человека). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- Свой класс поставщика файлов: у приложения или другого модуля может быть свой FileProvider. -->
+        <provider
+            android:name="io.github.primusfixer.kit.update.UpdateFiles"
+            android:authorities="${applicationId}.kitupdate"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/kit_update_files" />
+        </provider>
+    </application>
+</manifest>

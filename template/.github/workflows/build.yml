@@ -2,7 +2,8 @@ name: Сборки
 
 # Установщик и APK собираются после слияния в main и по кнопке (Actions → Сборки → Run workflow,
 # на любой ветке), а не на каждый push: сборки под Windows и Android тратят больше всего минут
-# GitHub Actions. Правка только описаний сборку не запускает.
+# GitHub Actions. Правка только описаний сборку не запускает. Сборка из main выходит выпуском на GitHub —
+# по нему приложение предлагает обновиться.
 on:
   push:
     branches: [main]
@@ -11,7 +12,7 @@ on:
       - '**/*.md'
   workflow_dispatch:
 
-# Сборкам токен GitHub нужен только для чтения кода.
+# Сборкам токен GitHub нужен только для чтения кода; выпуску — ещё и запись (свои права ниже).
 permissions:
   contents: read
 
@@ -34,3 +35,13 @@ jobs:
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       # Псевдоним ключа: __ID__, если не задан этим секретом.
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+  # Выпуск на GitHub: установщики, APK и latest.json — «Доступна версия X — Обновить» в приложении.
+  release:
+    needs: [windows, android]
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: primus-fixer/kit/.github/workflows/release.yml@__KIT_REV__ # kit __KIT_VERSION__
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

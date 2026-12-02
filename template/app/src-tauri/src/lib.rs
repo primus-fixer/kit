@@ -165,6 +165,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_biometric::init()).plugin(tauri_plugin_barcode_scanner::init());
     builder
         .plugin(tauri_plugin_opener::init())
+        // Обновления из выпусков на GitHub: на компьютере — плагин обновлений Tauri, на Android — установка APK.
+        .plugin(tauri_plugin_kit_update::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
