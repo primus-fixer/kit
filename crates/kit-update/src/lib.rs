@@ -110,6 +110,9 @@ struct Pending {
 pub struct Updates<R: Runtime> {
     /// В настройках приложения есть `plugins.updater`: без него плагин обновлений Tauri не запускается.
     configured: bool,
+    /// Плагин обновлений Tauri подключён — при первой проверке, см. [`updater`].
+    #[cfg(desktop)]
+    updater_on: std::sync::Mutex<bool>,
     pending: std::sync::Mutex<Pending>,
     #[cfg(target_os = "android")]
     handle: tauri::plugin::PluginHandle<R>,
@@ -138,9 +141,7 @@ async fn check<R: Runtime>(app: AppHandle<R>, state: State<'_, Updates<R>>) -> R
     let current = app.package_info().version.to_string();
     #[cfg(desktop)]
     {
-        use tauri_plugin_updater::UpdaterExt;
-        let updater = app.updater_builder().timeout(std::time::Duration::from_secs(30)).build().map_err(err)?;
-        let update = updater.check().await.map_err(err)?;
+        let update = updater(&app, &state)?.check().await.map_err(err)?;
         let found = update.as_ref().map(|u| Found { version: u.version.clone(), notes: u.body.clone().unwrap_or_default() });
         state.pending().update = update;
         Ok(Checked { current, update: found })
@@ -195,6 +196,22 @@ async fn install<R: Runtime>(app: AppHandle<R>, state: State<'_, Updates<R>>) ->
         };
         open_installer(&state, &path)
     }
+}
+
+/// Плагин обновлений Tauri с настройками `plugins.updater`. Подключается при первой проверке, а не при запуске:
+/// пока модули запускаются, Tauri держит их список занятым, и модуль, подключённый из настройки другого модуля,
+/// ждал бы его вечно — приложение не открылось бы.
+#[cfg(desktop)]
+fn updater<R: Runtime>(app: &AppHandle<R>, state: &Updates<R>) -> Res<tauri_plugin_updater::Updater> {
+    use tauri_plugin_updater::UpdaterExt;
+    {
+        let mut on = state.updater_on.lock().unwrap_or_else(|e| e.into_inner());
+        if !*on {
+            app.plugin(tauri_plugin_updater::Builder::new().build()).map_err(err)?;
+            *on = true;
+        }
+    }
+    app.updater_builder().timeout(std::time::Duration::from_secs(30)).build().map_err(err)
 }
 
 #[cfg(mobile)]
@@ -289,24 +306,25 @@ fn open_installer<R: Runtime>(_: &Updates<R>, _: &std::path::Path) -> Res<()> {
     Err(UNSUPPORTED.into())
 }
 
-/// Модуль обновлений. На компьютере он же подключает плагин обновлений Tauri (с настройками `plugins.updater`).
+/// Модуль обновлений. На компьютере он же подключает плагин обновлений Tauri (с настройками `plugins.updater`) —
+/// при первой проверке. Без настроек приложение работает, а проверка отвечает, что обновления не настроены.
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("kit-update")
         .invoke_handler(tauri::generate_handler![current, check, install])
         .setup(|app, api| {
             let configured = manifest_url(app.config()).is_some();
-            // Без настроек плагин обновлений Tauri не запустится — а с ним и приложение; тогда проверка просто
-            // ответит, что обновления не настроены.
-            #[cfg(desktop)]
-            if configured {
-                app.plugin(tauri_plugin_updater::Builder::new().build())?;
-            }
             #[cfg(target_os = "android")]
             let state = Updates { configured, pending: Default::default(), handle: api.register_android_plugin("io.github.primusfixer.kit.update", "UpdatePlugin")? };
             #[cfg(not(target_os = "android"))]
             let state = {
                 let _ = api;
-                Updates::<R> { configured, pending: Default::default(), _r: std::marker::PhantomData }
+                Updates::<R> {
+                    configured,
+                    #[cfg(desktop)]
+                    updater_on: Default::default(),
+                    pending: Default::default(),
+                    _r: std::marker::PhantomData,
+                }
             };
             app.manage(state);
             Ok(())
@@ -348,6 +366,22 @@ mod tests {
         assert_eq!(manifest_url(&config), None);
         config.plugins.0.insert("updater".into(), serde_json::json!({"pubkey": "k", "endpoints": ["https://github.com/primus-fixer/polka/releases/latest/download/latest.json"]}));
         assert_eq!(manifest_url(&config).as_deref(), Some("https://github.com/primus-fixer/polka/releases/latest/download/latest.json"));
+    }
+
+    /// С `plugins.updater` приложение запускается (раньше подключение плагина обновлений из настройки модуля
+    /// ждало само себя), а при проверке модуль подключает плагин обновлений Tauri с этими настройками.
+    #[test]
+    fn app_with_settings_gets_the_updater() {
+        let mut ctx = tauri::test::mock_context(tauri::test::noop_assets());
+        ctx.config_mut().plugins.0.insert(
+            "updater".into(),
+            serde_json::json!({"pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc3RkZDNjE5NUIwQTlGNzQKUldSMG53cGJHY2IvZC9RY0ZkZEd1ZXJSK2RiQzJzWG5mc3Z0R2pCUnh3UHlod1Zzdmh1YWdoODcK", "endpoints": ["https://github.com/primus-fixer/yashik/releases/latest/download/latest.json"], "requireSignedVersion": true}),
+        );
+        let app = tauri::test::mock_builder().plugin(init()).build(ctx).unwrap();
+        let state = app.state::<Updates<tauri::test::MockRuntime>>();
+        assert!(state.configured);
+        assert!(updater(app.handle(), &state).is_ok(), "плагин обновлений подключён и принял настройки");
+        assert!(updater(app.handle(), &state).is_ok(), "второй раз — тот же, без повторного подключения");
     }
 
     /// Приложение без `plugins.updater` запускается: проверка отвечает, что обновления не настроены.
