@@ -1,0 +1,157 @@
+name: Выпуск
+
+# Выпуск на GitHub после сборок — для приложений на kit: установщики для Windows, APK для Android и latest.json,
+# по которому приложения находят новую версию и ставят её (crates/kit-update, «Доступна версия X — Обновить»).
+# Приложение вызывает его из своего сценария сборок после сборок для Windows и Android:
+#
+#   release:
+#     needs: [windows, android]
+#     if: github.ref == 'refs/heads/main'
+#     permissions:
+#       contents: write
+#     uses: primus-fixer/kit/.github/workflows/release.yml@<версия kit>
+#     secrets:
+#       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+#       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+#
+# Версия — та же, что у сборок (число коммитов), метка выпуска — v<версия>, что нового — из коммита слияния
+# (название запроса на слияние). Установщики для Windows подписываются здесь закрытым ключом обновлений: без
+# подписи приложение обновление не поставит. Ключ есть только в этом шаге — сборка его не видит. Без ключа выпуск
+# всё равно выходит, но обновиться из приложения можно только на Android (APK проверяет сам Android по ключу
+# подписи APK). Повторный запуск той же сборки заменяет файлы выпуска.
+
+on:
+  workflow_call:
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        description: Закрытый ключ обновлений (tauri signer generate) — подпись установщиков для Windows
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        description: Пароль закрытого ключа обновлений
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Выпуск на GitHub
+    runs-on: ubuntu-latest
+    env:
+      # Подпись — тем же Tauri, что собирает приложения: версия попадает в подпись (requireSignedVersion).
+      TAURI_CLI: "@tauri-apps/cli@2.13.0"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+      - name: Имя, версия и что нового
+        id: app
+        run: |
+          CONF=app/src-tauri/tauri.conf.json
+          BASE=$(node -p "require('./$CONF').version")
+          {
+            echo "bin=$(node -p "require('./$CONF').mainBinaryName")"
+            echo "title=$(node -p "require('./$CONF').app.windows[0].title")"
+            echo "version=${BASE%.*}.$(git rev-list --count HEAD)"
+          } >> "$GITHUB_OUTPUT"
+          # Коммит слияния: «Merge pull request #31 from …», ниже — название запроса. Без него — первая строка коммита.
+          SUBJECT=$(git log -1 --format=%s)
+          NOTES=$(git log -1 --format=%b | sed '/^[[:space:]]*$/d' | head -1)
+          printf '%s\n' "${NOTES:-$SUBJECT}" > "$RUNNER_TEMP/notes.txt"
+          PR=$(sed -n 's/^Merge pull request #\([0-9]*\) .*/\1/p' <<< "$SUBJECT")
+          {
+            cat "$RUNNER_TEMP/notes.txt"
+            if [ -n "$PR" ]; then printf '\n%s/%s/pull/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$PR"; fi
+          } > "$RUNNER_TEMP/notes.md"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: ${{ steps.app.outputs.bin }}-*
+          path: built
+      - name: Файлы выпуска
+        id: files
+        env:
+          BIN: ${{ steps.app.outputs.bin }}
+          VERSION: ${{ steps.app.outputs.version }}
+        # Имена латиницей и с версией: GitHub переименовывает файлы с другими буквами, а приложения
+        # находят файлы по адресам из latest.json.
+        run: |
+          mkdir -p out
+          ls -R built
+          take() {
+            local found
+            found=$(find built -path "*/$BIN-$1/*" -name "$2" ! -name '*-debug.apk' | head -1)
+            if [ -z "$found" ]; then echo "::warning::Нет файла $2 в сборке $1"; return 0; fi
+            case "$(basename "$found")" in
+              *"$VERSION"*) ;;
+              *) echo "::error::$(basename "$found") — не версия $VERSION"; exit 1 ;;
+            esac
+            cp "$found" "out/$3"
+            echo "$4=$3" >> "$GITHUB_OUTPUT"
+          }
+          take windows '*-setup.exe' "$BIN-$VERSION-setup.exe" exe
+          take windows '*.msi' "$BIN-$VERSION.msi" msi
+          take android '*.apk' "$BIN-$VERSION.apk" apk
+          if [ -z "$(ls out)" ]; then echo "::error::Нечего выпускать"; exit 1; fi
+          ls -la out
+      - name: Подпись установщиков для обновлений
+        id: sign
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          VERSION: ${{ steps.app.outputs.version }}
+          EXE: ${{ steps.files.outputs.exe }}
+          MSI: ${{ steps.files.outputs.msi }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::warning::Нет секрета TAURI_SIGNING_PRIVATE_KEY — установщики для Windows без подписи: на компьютере обновление из приложения не встанет, только установщиком вручную."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for f in "$EXE" "$MSI"; do
+            if [ -n "$f" ]; then npx --yes --package="$TAURI_CLI" tauri signer sign --app-version "$VERSION" "out/$f"; fi
+          done
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: latest.json — что приложения проверяют
+        env:
+          VERSION: ${{ steps.app.outputs.version }}
+          SIGNED: ${{ steps.sign.outputs.signed }}
+          EXE: ${{ steps.files.outputs.exe }}
+          MSI: ${{ steps.files.outputs.msi }}
+          APK: ${{ steps.files.outputs.apk }}
+        # Записи — как ищет плагин обновлений Tauri: «windows-x86_64-nsis» для установленных установщиком .exe,
+        # «-msi» — установленных .msi, «windows-x86_64» — запасная; «android-aarch64» читает kit-update сам.
+        run: |
+          URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v$VERSION"
+          PLATFORMS='{}'
+          add() {
+            PLATFORMS=$(jq -c --arg k "$1" --arg url "$URL/$2" --arg sig "$3" '. + {($k): {url: $url, signature: $sig}}' <<< "$PLATFORMS")
+          }
+          if [ "$SIGNED" = "true" ]; then
+            if [ -n "$EXE" ]; then
+              add windows-x86_64-nsis "$EXE" "$(cat "out/$EXE.sig")"
+              add windows-x86_64 "$EXE" "$(cat "out/$EXE.sig")"
+            fi
+            if [ -n "$MSI" ]; then add windows-x86_64-msi "$MSI" "$(cat "out/$MSI.sig")"; fi
+          fi
+          if [ -n "$APK" ]; then add android-aarch64 "$APK" ""; fi
+          jq -n --arg version "$VERSION" --rawfile notes "$RUNNER_TEMP/notes.txt" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson platforms "$PLATFORMS" \
+            '{version: $version, notes: ($notes | rtrimstr("\n")), pub_date: $date, platforms: $platforms}' > out/latest.json
+          rm -f out/*.sig
+          cat out/latest.json
+      - name: Выпуск
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.app.outputs.version }}
+          TITLE: ${{ steps.app.outputs.title }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            # Повторный запуск той же сборки: файлы заменяются, выпуск остаётся.
+            gh release upload "v$VERSION" out/* --clobber
+          else
+            gh release create "v$VERSION" out/* --target "$GITHUB_SHA" --title "$TITLE $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

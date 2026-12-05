@@ -124,5 +124,11 @@ export const demo: Api = {
     return { ...cloud };
   },
   onCloud: quiet,
+  updateCurrent: async () => __APP_VERSION__,
+  updateCheck: async () => ({ current: __APP_VERSION__, update: null }),
+  updateInstall: async () => {
+    throw 'в демо обновлений нет';
+  },
+  onUpdateProgress: quiet,
   about: async () => ({ version: __APP_VERSION__, key_method: 'demo', device: 'демо', records: 0 }),
 };

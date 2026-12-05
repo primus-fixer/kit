@@ -18,6 +18,9 @@ name: Сборка для Android
 # (scripts/android-patch.sh), затем — свой скрипт приложения scripts/android-patch.sh, если он есть.
 # С ключом подписи APK подписан постоянным ключом и ставится поверх прежнего; без ключа — отладочная
 # сборка. Готовый файл — в артефакте «<программа>-android»: «<Название>-<версия>.apk».
+#
+# Версия сборки — как у сборки для Windows: «основная.дополнительная» из tauri.conf.json и число коммитов ветки;
+# номер версии для Android (versionCode) растёт вместе с ней — новый APK встаёт поверх прежнего.
 
 on:
   workflow_call:
@@ -45,6 +48,11 @@ on:
         description: Псевдоним ключа, если он не такой, как в key-alias
         required: false
 
+    outputs:
+      version:
+        description: Версия сборки, например 0.12.72
+        value: ${{ jobs.android.outputs.version }}
+
 permissions:
   contents: read
 
@@ -54,8 +62,13 @@ jobs:
     runs-on: ubuntu-latest
     env:
       NDK_VERSION: 27.2.12479018
+    outputs:
+      version: ${{ steps.app.outputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # Вся история: номер сборки — число коммитов.
+          fetch-depth: 0
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
@@ -88,11 +101,18 @@ jobs:
         id: app
         run: |
           CONF=app/src-tauri/tauri.conf.json
+          BASE=$(node -p "require('./$CONF').version")
+          VERSION="${BASE%.*}.$(git rev-list --count HEAD)"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+          # Тот же счёт, что у Tauri по умолчанию, — записан явно: номер растёт и при сотнях коммитов.
+          CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          echo "{\"version\":\"$VERSION\",\"bundle\":{\"android\":{\"versionCode\":$CODE}}}" > "$RUNNER_TEMP/kit-version.json"
           {
             echo "bin=$(node -p "require('./$CONF').mainBinaryName")"
             echo "product=$(node -p "require('./$CONF').productName")"
-            echo "version=$(node -p "require('./$CONF').version")"
+            echo "version=$VERSION"
           } >> "$GITHUB_OUTPUT"
+          echo "Версия сборки: $VERSION (versionCode $CODE)"
       - name: Пакеты интерфейса
         run: npm ci
         working-directory: app
@@ -124,18 +144,20 @@ jobs:
           SIGNED: ${{ steps.keys.outputs.signed }}
           PRODUCT: ${{ steps.app.outputs.product }}
           VERSION: ${{ steps.app.outputs.version }}
+          # Версия сборки и для экранов: Vite приложения берёт её отсюда вместо package.json.
+          KIT_APP_VERSION: ${{ steps.app.outputs.version }}
         run: |
           mkdir -p out
           OUTPUTS=src-tauri/gen/android/app/build/outputs/apk
           if [ "$SIGNED" = "true" ]; then
             # Выпускная сборка: подпишем постоянным ключом в следующем шаге — обновления ставятся поверх.
-            npm run tauri android build -- --apk --target aarch64
+            npm run tauri android build -- --apk --target aarch64 --config "$RUNNER_TEMP/kit-version.json"
             APK=$(find "$OUTPUTS" -name '*-release*.apk' | head -1)
             if [ -z "$APK" ]; then echo "Не найден APK для подписи"; find "$OUTPUTS" -name '*.apk'; exit 1; fi
             cp "$APK" "$RUNNER_TEMP/unsigned.apk"
           else
             # Без ключа — отладочная сборка: её подпись меняется от сборки к сборке.
-            npm run tauri android build -- --debug --apk --target aarch64
+            npm run tauri android build -- --debug --apk --target aarch64 --config "$RUNNER_TEMP/kit-version.json"
             APK=$(find "$OUTPUTS" -name '*.apk' | head -1)
             cp "$APK" "out/$PRODUCT-$VERSION-debug.apk"
             echo "::warning::Нет секретов ANDROID_KEYSTORE и ANDROID_KEYSTORE_PASSWORD — собрана отладочная версия. Перед её установкой старую версию придётся удалить."

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LockScreen, PinFlow, applyTheme, store, stored, type PinMode, type ThemeMode } from '@primus-fixer/kit/ui';
+import { LockScreen, PinFlow, UpdateNotice, applyTheme, store, stored, type PinMode, type ThemeMode } from '@primus-fixer/kit/ui';
 import { api, LOCKED, message, type LockStatus } from './api';
 import { Icon, NAME, NAME_ACC } from './ui';
 import Home from './screens/Home';
@@ -207,6 +207,8 @@ export default function App() {
           ))}
         </nav>
       )}
+      {/* «Доступна версия X — Обновить»: проверка при запуске и раз в 6 часов. */}
+      {!locked && <UpdateNotice api={api} />}
       {locked && lock && <LockScreen key={lockKey} status={lock} api={api} names={{ name: NAME, nameAcc: NAME_ACC }} onUnlocked={onUnlocked} />}
       {pinFlow && !locked && (
         <PinFlow
