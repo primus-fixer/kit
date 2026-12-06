@@ -1167,3 +1167,55 @@ select.input {
   margin: 2px 0 0;
   accent-color: var(--warn);
 }
+
+/* Обновление поверх экрана: «Доступна версия X — Обновить» (update.tsx). На телефоне — сверху, чтобы не спорить с
+   кнопкой «+» и сообщениями внизу; на компьютере — в правом нижнем углу. Ниже сообщений и окон поверх экрана. */
+
+.update-notice {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: 50%;
+  z-index: 9;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(380px, calc(100% - 24px));
+  padding: 12px 16px 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surf);
+  color: var(--ink);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+
+.app.wide .update-notice {
+  top: auto;
+  right: 20px;
+  bottom: 20px;
+  left: auto;
+  transform: none;
+  width: 340px;
+}
+
+.update-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.update-notes {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.update-notice .update-progress {
+  padding-bottom: 8px;
+}
+
+.update-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}

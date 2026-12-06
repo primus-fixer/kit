@@ -11,6 +11,9 @@ name: Сборка для Windows
 #
 # Приложение лежит в папке app/ (Tauri 2, npm); имя программы — из app/src-tauri/tauri.conf.json.
 # Готовые файлы — в артефакте «<программа>-windows»: установщик .exe и .msi.
+#
+# Версия сборки — «основная.дополнительная» из tauri.conf.json и число коммитов ветки: 0.12.1 при 72 коммитах
+# в main — 0.12.72. Номер растёт с каждым слиянием сам, обновления приложения (kit-update) видят новую версию.
 
 on:
   workflow_call:
@@ -24,6 +27,11 @@ on:
         type: string
         default: ''
 
+    outputs:
+      version:
+        description: Версия сборки, например 0.12.72
+        value: ${{ jobs.windows.outputs.version }}
+
 permissions:
   contents: read
 
@@ -31,8 +39,13 @@ jobs:
   windows:
     name: Windows — установщик
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.app.outputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          # Вся история: номер сборки — число коммитов.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -42,10 +55,20 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: Имя программы
+      - name: Имя и версия
         id: app
         shell: bash
-        run: echo "bin=$(node -p "require('./app/src-tauri/tauri.conf.json').mainBinaryName")" >> "$GITHUB_OUTPUT"
+        run: |
+          CONF=app/src-tauri/tauri.conf.json
+          BASE=$(node -p "require('./$CONF').version")
+          VERSION="${BASE%.*}.$(git rev-list --count HEAD)"
+          # Версия сборки поверх tauri.conf.json — файлом: строка JSON в командах Windows теряет кавычки.
+          echo "{\"version\":\"$VERSION\"}" > "$RUNNER_TEMP/kit-version.json"
+          {
+            echo "bin=$(node -p "require('./$CONF').mainBinaryName")"
+            echo "version=$VERSION"
+          } >> "$GITHUB_OUTPUT"
+          echo "Версия сборки: $VERSION"
       - name: Проверки на Windows
         if: inputs.tests != ''
         shell: bash
@@ -59,7 +82,11 @@ jobs:
         run: npm ci
         working-directory: app
       - name: Сборка
-        run: npm run tauri build
+        shell: bash
+        env:
+          # Версия сборки и для экранов: Vite приложения берёт её отсюда вместо package.json.
+          KIT_APP_VERSION: ${{ steps.app.outputs.version }}
+        run: npm run tauri build -- --config "$RUNNER_TEMP/kit-version.json"
         working-directory: app
       # Приложение Claude запускает «<программа>.exe --mcp» и говорит с ним через stdio — проверяем,
       # что программа без окна консоли отвечает по протоколу MCP и знает свои инструменты.

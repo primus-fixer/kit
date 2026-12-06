@@ -1,11 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Права главного окна: только события ядра. Команды приложения — свои, через ядро.",
+  "description": "Права главного окна: события ядра и обновления (kit-update). Команды приложения — свои, через ядро.",
   "windows": [
     "main"
   ],
   "permissions": [
-    "core:event:default"
+    "core:event:default",
+    "kit-update:default"
   ]
 }

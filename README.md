@@ -27,6 +27,7 @@
 | Записи приложения: журнал «вид, номер, содержимое» и вложения; сам отвечает обмену по Wi-Fi и облаку | `crates/kit-core` (`store`, признак `store`) | 0.12.0 |
 | Заготовка нового приложения: вход, обмен по Wi-Fi, облако, экраны, сборки — и скрипт, который создаёт из неё приложение | `template/`, `scripts/new-app.py` | 0.12.0 |
 | Значок в трее и запуск вместе с компьютером: меню «Открыть — свои пункты — Выйти», окно по нажатию, запуск сразу в трей | `crates/kit-tauri` (`tray`, признак `tray`) | 0.13.0 |
+| Обновления: номер сборки по числу коммитов, выпуск на GitHub после каждой сборки из `main`, «Доступна версия X — Обновить» в приложении (компьютер — плагин обновлений Tauri с подписью, Android — установка APK) | `crates/kit-update` (`tauri-plugin-kit-update`), `ui/` (`UpdateNotice`, `UpdateSection`), `.github/workflows/release.yml` | 0.14.0 |
 
 Что переедет дальше и в каком порядке — [docs/plan.md](docs/plan.md).
 
@@ -188,6 +189,9 @@ import './styles.css';
 - `WifiSection`, `CloudSection` — разделы настроек «Обмен по Wi-Fi» и «Облако». Слова приложения
   (`WifiWords`, `CloudWords`: название, род, что за вложения) и команды (`wifiCommands()`, `cloudCommands()`;
   `cloudCommands(true)` — ещё и вход по коду) передаёт приложение; `wrap` — свой заголовок раздела;
+- `UpdateNotice`, `UpdateSection` — «Доступна версия X — Обновить» поверх экрана и раздел настроек
+  «Обновления»; команды — `updateCommands()` (в демо — свои), проверки по расписанию запускает сам
+  `UpdateNotice`, своё состояние для экранов — `useUpdate()`;
 - `stored`, `store` — настройки вида на этом устройстве.
 
 Как ими пользоваться и какие у элементов классы — [docs/design.md](docs/design.md).
@@ -213,6 +217,15 @@ jobs:
       ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+  release:                           # выпуск на GitHub — по нему приложения обновляются
+    needs: [windows, android]
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: primus-fixer/kit/.github/workflows/release.yml@<версия kit>
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 ```
 
 - **Windows:** установщик `.exe` и `.msi` в артефакте `<программа>-windows`. Перед сборкой можно
@@ -223,9 +236,52 @@ jobs:
 - **Донастройка Android:** сначала общий `scripts/android-patch.sh` kit — название под иконкой, иконки,
   разрешения сети, запрет копии Android, targetSdk; затем свой `scripts/android-patch.sh` приложения,
   если он есть, — главное окно, «Поделиться», виджеты.
+- **Версия сборки** — «основная.дополнительная» из `tauri.conf.json` и число коммитов ветки: «Полка» 0.12.1
+  при 72 коммитах в `main` собирается как 0.12.72, следующее слияние — 0.12.73 и дальше. Номер версии для
+  Android (versionCode) растёт вместе с ней. Сборки отдают версию (`outputs.version`) и передают её интерфейсу
+  в переменной `KIT_APP_VERSION` (в Vite приложения — вместо версии из `package.json`).
+- **Выпуск:** установщики `<программа>-<версия>-setup.exe`, `.msi`, APK `<программа>-<версия>.apk` и
+  `latest.json` — выпуск `v<версия>` на GitHub, что нового — название запроса на слияние. Установщики для
+  Windows подписываются ключом обновлений в шаге выпуска (секреты `TAURI_SIGNING_PRIVATE_KEY` и
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; сборка ключа не видит), подпись привязана к версии. Без секретов
+  выпуск выходит, но на компьютере обновление ставится только установщиком вручную.
 
 Когда запускать сборки, решает приложение (`on:` в своём сценарии). Общий скрипт проверяется
 на образце проекта `tauri android init` (`scripts/test-android-patch.sh`).
+
+## Обновления
+
+Приложение само находит новую версию в выпусках на GitHub и предлагает «Доступна версия X — Обновить»:
+при запуске (через 15 секунд) и раз в 6 часов, а также по кнопке в разделе настроек «Обновления». Ставится
+только после «Обновить». На компьютере установщик скачивается и проверяется подписью (плагин обновлений
+Tauri), приложение закрывается на время установки и открывается новой версией. На Android скачивается APK
+из того же выпуска и открывается установка системы: Android спросит подтверждение (в первый раз — разрешить
+установку приложений из этого источника), APK подписан тем же ключом и встаёт поверх, данные остаются.
+
+Подключение (пример — «Ящик»):
+
+1. `Cargo.toml` приложения — `tauri-plugin-kit-update = { git = "https://github.com/primus-fixer/kit", rev = "…" }`
+   (прямой зависимостью: так сборка Android находит его Kotlin-часть); в `lib.rs` —
+   `.plugin(tauri_plugin_kit_update::init())`; в `capabilities/default.json` — `kit-update:default`.
+2. `tauri.conf.json` — открытый ключ обновлений и адрес `latest.json`:
+
+   ```json
+   "plugins": {
+     "updater": {
+       "pubkey": "<открытый ключ: tauri signer generate>",
+       "endpoints": ["https://github.com/primus-fixer/yashik/releases/latest/download/latest.json"],
+       "requireSignedVersion": true
+     }
+   }
+   ```
+
+   Без `plugins.updater` приложение работает, а проверка отвечает, что обновления не настроены.
+3. Экраны — `...updateCommands()` в командах приложения, `<UpdateNotice api={api} />` в открытом приложении
+   (не на экране входа) и `<UpdateSection api={api} />` в настройках.
+4. Сценарий сборок — выпуск `release.yml` после сборок (см. «Сборки»), секреты ключа обновлений — в репозитории.
+
+Ключ обновлений один на все приложения; закрытый ключ и пароль хранятся вне репозиториев. Потеря ключа —
+старые версии на компьютерах больше не обновятся сами (только установщиком вручную).
 
 ## Правила
 

@@ -1,0 +1,29 @@
+[package]
+name = "tauri-plugin-kit-update"
+description = "Обновления приложений на kit: новая версия из выпусков GitHub — на компьютере ставит плагин обновлений Tauri, на Android — установка APK системой"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+repository.workspace = true
+# Ключ links нужен сборке Tauri: по нему она находит Android-часть модуля и подключает её к приложению.
+links = "tauri-plugin-kit-update"
+
+[dependencies]
+tauri = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+semver = "1"
+
+# Компьютер: плагин обновлений Tauri (скачать, проверить подпись, поставить, перезапустить).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+
+# Телефон: описание выпуска и APK — запросом HTTPS.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }

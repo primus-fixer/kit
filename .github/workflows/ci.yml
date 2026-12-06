@@ -47,7 +47,7 @@ jobs:
       - run: cargo check -p kit-tauri --all-targets
 
   android:
-    name: Android — ключ в Keystore собирается
+    name: Android — ключ в Keystore и обновления собираются
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -57,8 +57,17 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: android
-      # Только код работы с Keystore; вход целиком собирается сборкой приложения под Android.
-      - run: cargo check -p kit-secure -p kit-core --target aarch64-linux-android
+      # Загрузке APK в обновлениях (ureq с rustls) нужен компилятор C под Android — он есть в NDK на сервере GitHub.
+      - name: Компилятор C из NDK
+        run: |
+          BIN="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          {
+            echo "CC_aarch64_linux_android=$BIN/aarch64-linux-android24-clang"
+            echo "AR_aarch64_linux_android=$BIN/llvm-ar"
+          } >> "$GITHUB_ENV"
+      # Код работы с Keystore и обновлений на телефоне; вход целиком и Kotlin-часть обновлений собираются сборкой
+      # приложения под Android.
+      - run: cargo check -p kit-secure -p kit-core -p tauri-plugin-kit-update --target aarch64-linux-android
 
   scripts:
     name: Сборки — сценарии и донастройка Android
