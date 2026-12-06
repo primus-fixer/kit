@@ -50,6 +50,19 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: windows
+      # OpenSSL для SQLCipher (rusqlite, bundled-sqlcipher-vendored-openssl) собирается из исходников, и его
+      # настройку запускает Perl. В шагах с shell: bash первым находится Perl из Git, а ему не хватает модулей
+      # (Locale::Maketext::Simple) — сборка падает, как только кэш пуст. Берём Perl, который находит PowerShell,
+      # — Strawberry Perl на машинах GitHub, как было до 0.14.0, — и отдаём его OpenSSL через OPENSSL_SRC_PERL.
+      - name: Perl для OpenSSL
+        shell: pwsh
+        run: |
+          $perl = (Get-Command perl -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -notmatch '\\Git\\' } | Select-Object -First 1).Source
+          if (-not $perl) { $perl = 'C:\Strawberry\perl\bin\perl.exe' }
+          & $perl -MLocale::Maketext::Simple -e 1
+          if ($LASTEXITCODE -ne 0) { Write-Error "Perl без модулей для настройки OpenSSL: $perl"; exit 1 }
+          "OPENSSL_SRC_PERL=$perl" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          Write-Output "Perl для OpenSSL: $perl"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 22

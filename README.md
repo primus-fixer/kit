@@ -12,7 +12,7 @@
 | PIN-код: хеш и паузы после ошибок; название приложения для сообщений | `crates/kit-core` | 0.1.0 |
 | Вход: PIN-код, отпечаток, Windows Hello, автоблокировка — команды для экрана | `crates/kit-tauri` | 0.1.0 |
 | Правила дизайна: кнопки, отступы, шрифты, экраны | [docs/design.md](docs/design.md) | 0.1.0 |
-| Сборки: установщик для Windows, APK для Android, общая донастройка Android | `.github/workflows/windows.yml`, `android.yml`, `scripts/android-patch.sh` | 0.2.0 |
+| Сборки: установщик для Windows, APK для Android, общая донастройка Android | `.github/workflows/windows.yml`, `android.yml`, `scripts/android-patch.sh` | 0.2.0; OpenSSL на Windows с пустым кэшем — 0.14.2 |
 | Интерфейс: цвета и темы, шрифты, общие стили, элементы экрана, своя полоса окна, экран входа | `ui/` (пакет npm `@primus-fixer/kit`) | 0.3.0; экран входа отдельным файлом стилей — 0.5.0 |
 | Коннектор для Claude: протокол MCP, доказательство ключа связи, файл расширения `.mcpb` | `crates/kit-core` (`mcp`) | 0.4.0 |
 | Связь коннектора: посредник `--mcp`, приём запросов в запущенном приложении, запуск приложения из посредника | `crates/kit-core` (`link`) | 0.6.0 |
