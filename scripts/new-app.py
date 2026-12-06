@@ -32,9 +32,21 @@ TEXT_SUFFIXES = {".rs", ".toml", ".json", ".ts", ".tsx", ".css", ".html", ".md",
 TEXT_NAMES = {".gitignore"}
 
 # Что уже занято другими приложениями на kit: в одной сети и в одном облаке они не должны мешать друг другу.
-TAKEN_IDS = {"kit", "karman", "polka", "most", "bridge"}
-TAKEN_TAGS = {"KRM": "«Карман»", "PLK": "«Полка»"}
-TAKEN_PORTS = {47500: "«Карман»", 47501: "«Карман»", 47510: "«Полка»", 47511: "«Полка»"}
+# Приложения из заготовки: создать заново (--force после обновления заготовки) можно только с их же меткой
+# и портами, а их метки и порты не достаются другим.
+APPS = {
+    "yashik": ("YSH", 47520, 47521, "«Ящик»"),
+    "most": ("MST", 47810, 47811, "«Мост»"),
+}
+# kit — сам модуль; «Карман» и «Полка» сделаны до заготовки; bridge — латинское название «Моста» 1.1.0.
+TAKEN_IDS = {"kit", "karman", "polka", "bridge"}
+TAKEN_TAGS = {"KRM": "«Карман»", "PLK": "«Полка»", **{tag: name for tag, _, _, name in APPS.values()}}
+TAKEN_PORTS = {
+    47500: "«Карман»", 47501: "«Карман»", 47510: "«Полка»", 47511: "«Полка»",
+    # «Мост» 1.1.0 на Go: обмен, поиск в сети, окно в браузере.
+    47800: "«Мост» 1.1.0", 47801: "«Мост» 1.1.0", 47802: "«Мост» 1.1.0",
+    **{port: name for _, tcp, udp, name in APPS.values() for port in (tcp, udp)},
+}
 
 # Библиотеки kit для приложения и их папки в kit.
 KIT_CRATES = {"kit-core": "kit-core", "kit-secure": "kit-secure", "kit-tauri": "kit-tauri", "kit-cloud": "kit-cloud", "tauri-plugin-kit-update": "kit-update"}
@@ -67,18 +79,22 @@ def check(args: argparse.Namespace) -> dict:
         fail("--id: латиницей, маленькими буквами и цифрами, 3–16 знаков, первая — буква (yashik)")
     if args.id in TAKEN_IDS:
         fail(f"--id: «{args.id}» уже занят")
+    own = APPS.get(args.id)
     if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{1,31}", args.latin):
         fail("--latin: название латиницей, буквы и цифры (Yashik)")
     if args.latin.lower() != args.id:
         fail("--latin: то же название, что --id, только с заглавными буквами")
     if not re.fullmatch(r"[A-Z]{3}", args.tag):
         fail("--tag: три заглавные латинские буквы (YSH) — из них метки пакетов и файлов")
-    if args.tag in TAKEN_TAGS:
+    if own and (args.tag, args.tcp, args.udp) != own[:3]:
+        tag, tcp, udp, name = own
+        fail(f"--id: «{args.id}» — это {name}, только с --tag {tag} --tcp {tcp} --udp {udp}")
+    if args.tag in TAKEN_TAGS and not own:
         fail(f"--tag: {args.tag} занят приложением {TAKEN_TAGS[args.tag]}")
     for port, what in ((args.tcp, "--tcp"), (args.udp, "--udp")):
         if not 1024 <= port <= 65535:
             fail(f"{what}: порт от 1024 до 65535")
-        if port in TAKEN_PORTS:
+        if port in TAKEN_PORTS and not own:
             fail(f"{what}: порт {port} занят приложением {TAKEN_PORTS[port]}")
     if args.tcp == args.udp:
         fail("--tcp и --udp: разные порты")
