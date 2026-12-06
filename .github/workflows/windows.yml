@@ -82,11 +82,12 @@ jobs:
         run: npm ci
         working-directory: app
       - name: Сборка
-        shell: bash
         env:
           # Версия сборки и для экранов: Vite приложения берёт её отсюда вместо package.json.
           KIT_APP_VERSION: ${{ steps.app.outputs.version }}
-        run: npm run tauri build -- --config "$RUNNER_TEMP/kit-version.json"
+        # PowerShell, а не bash: OpenSSL для SQLCipher («Ящик», «Карман») собирается Perl-ом сервера Windows, а Perl
+        # из Git Bash его не соберёт — в нём нет нужных модулей.
+        run: npx tauri build --config "$env:RUNNER_TEMP\kit-version.json"
         working-directory: app
       # Приложение Claude запускает «<программа>.exe --mcp» и говорит с ним через stdio — проверяем,
       # что программа без окна консоли отвечает по протоколу MCP и знает свои инструменты.
