@@ -24,6 +24,11 @@ tauri-plugin-opener = "2"
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-biometric = "2"
 
+# Связь по Wi-Fi на Android: замок Wi-Fi для широковещательного поиска (`WifiManager.MulticastLock`) — через JNI.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+
 # Значок в трее и запуск вместе с компьютером (признак `tray`) — только компьютер. Плагин автозапуска
 # подключает приложение (с аргументом `tray::HIDDEN`).
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

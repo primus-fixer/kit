@@ -21,6 +21,7 @@ use kit_core::sync::SyncReport;
 use kit_secure::KeyNames;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use crate::multicast::MulticastLock;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -64,6 +65,13 @@ struct PeerRec {
     error: Option<String>,
 }
 
+/// Открытые порты: сервер обмена, ответчик на поиск и, пока он слушает, замок Wi-Fi.
+struct Net {
+    server: lan::Server,
+    responder: Option<lan::Responder>,
+    _multicast: Option<MulticastLock>,
+}
+
 /// Связь по Wi-Fi в приложении: настройки, база и что сейчас происходит.
 pub struct Wifi<J> {
     lan: &'static Lan,
@@ -72,8 +80,8 @@ pub struct Wifi<J> {
     id: String,
     name: String,
     code: Arc<Mutex<Option<CodeState>>>,
-    /// Сервер и ответчик на поиск.
-    net: Mutex<Option<(lan::Server, Option<lan::Responder>)>>,
+    /// Сервер, ответчик на поиск и замок Wi-Fi для приёма поиска (Android).
+    net: Mutex<Option<Net>>,
     /// Найдено при последнем поиске.
     found: Mutex<Vec<Found>>,
     /// Когда видели связанное устройство (найдено или был обмен).
@@ -160,7 +168,7 @@ impl<J: Device> Wifi<J> {
     }
 
     fn tcp_port(&self) -> Option<u16> {
-        lock(&self.net).as_ref().map(|(s, _)| s.port)
+        lock(&self.net).as_ref().map(|n| n.server.port)
     }
 
     /// Порт поиска: в отладочной сборке — `<ID>_LAN_UDP` (второе устройство на этом же компьютере).
@@ -368,17 +376,20 @@ fn ensure_net<R: Runtime, J: Device>(app: &AppHandle<R>) {
                     // Порт поиска занят (второе такое же приложение на компьютере) — нас просто не найдут,
                     // связь по адресу работает.
                     let responder = lan::Responder::start(h, w.discovery_port(), server.port).ok();
-                    *net = Some((server, responder));
+                    // На Android без замка Wi-Fi запросы поиска до ответчика не доходят.
+                    let multicast = responder.as_ref().and_then(|_| MulticastLock::acquire());
+                    *net = Some(Net { server, responder, _multicast: multicast });
                 }
                 Err(e) => eprintln!("обмен по Wi-Fi: порт не открыть: {e}"),
             }
         }
         (false, true) => {
-            if let Some((server, responder)) = net.take() {
-                server.stop();
-                if let Some(r) = responder {
+            if let Some(n) = net.take() {
+                n.server.stop();
+                if let Some(r) = n.responder {
                     r.stop();
                 }
+                // Замок отпускается вместе с `n`.
             }
         }
         _ => {}
@@ -404,8 +415,21 @@ fn scan<R: Runtime, J: Device>(app: &AppHandle<R>) -> Vec<Found> {
     found
 }
 
-/// Обмен с одним связанным устройством.
+/// Обмен с одним связанным устройством. Удался — адрес запоминается: по нему обменяемся и тогда,
+/// когда поиск устройство не найдёт.
 fn sync_one<R: Runtime, J: Device>(app: &AppHandle<R>, rec: &PeerRec, addr: SocketAddr) -> Res<SyncReport> {
+    sync_at::<R, J>(app, rec, addr, false)
+}
+
+/// Обмен по запомненному адресу, когда поиск устройство не нашёл: его может не пропускать брандмауэр
+/// или роутер, а может, его просто нет в сети. Нет связи по адресу — не ошибка (ничего не пишем).
+fn sync_remembered<R: Runtime, J: Device>(app: &AppHandle<R>, rec: &PeerRec) {
+    if let Some(addr) = rec.addr.as_deref().and_then(|a| a.parse::<SocketAddr>().ok()) {
+        let _ = sync_at::<R, J>(app, rec, addr, true);
+    }
+}
+
+fn sync_at<R: Runtime, J: Device>(app: &AppHandle<R>, rec: &PeerRec, addr: SocketAddr, quiet_offline: bool) -> Res<SyncReport> {
     let w = wifi::<R, J>(app);
     {
         let mut busy = lock(&w.busy);
@@ -415,13 +439,25 @@ fn sync_one<R: Runtime, J: Device>(app: &AppHandle<R>, rec: &PeerRec, addr: Sock
         busy.push(rec.id.clone());
     }
     let key = w.key_of(rec).ok_or_else(|| "ключ связи не достать из хранилища системы: свяжите устройства заново".to_string());
+    let mut offline = false;
     let r = key.and_then(|key| {
         lan::sync_peer(w.lan, addr, &w.id, &rec.id, &rec.name, &key, &*w.store, &w.name).map_err(|e| match e {
             kit_core::Error::Lan(_, m) | kit_core::Error::Peer(m) => m,
+            kit_core::Error::Io(e) => {
+                offline = true;
+                format!("Не удалось обменяться с «{}»: {e}", rec.name)
+            }
             e => format!("Не удалось обменяться с «{}»: {e}", rec.name),
         })
     });
     lock(&w.busy).retain(|id| id != &rec.id);
+    if quiet_offline && offline {
+        return r;
+    }
+    if r.is_ok() {
+        let a = addr.to_string();
+        w.update(&rec.id, |p| p.addr = Some(a));
+    }
     done::<R, J>(app, &rec.id, &r);
     r
 }
@@ -459,8 +495,12 @@ pub fn start<R: Runtime, J: Device>(app: AppHandle<R>) {
             if !peers.is_empty() && due {
                 let found = scan::<R, J>(&app);
                 for rec in &peers {
-                    if let Some(f) = found.iter().find(|f| f.peer && f.device == rec.id) {
-                        let _ = sync_one::<R, J>(&app, rec, f.addr);
+                    match found.iter().find(|f| f.peer && f.device == rec.id) {
+                        Some(f) => {
+                            let _ = sync_one::<R, J>(&app, rec, f.addr);
+                        }
+                        // Поиск не нашёл (брандмауэр, роутер или устройства нет) — по прежнему адресу.
+                        None => sync_remembered::<R, J>(&app, rec),
                     }
                 }
                 last_round = Some(Instant::now());
@@ -665,6 +705,9 @@ pub async fn pair_at<R: Runtime, J: Device>(app: AppHandle<R>, addrs: Vec<Socket
         for addr in addrs {
             match lan::pair_join(w.lan, addr, &code, &*w.store, &w.id, &w.name, &|peer, key| w.remember(peer, key)) {
                 Ok((peer, rep)) => {
+                    // Адрес, по которому связались: по нему обмен пойдёт, даже если поиск это устройство не найдёт.
+                    let at = addr.to_string();
+                    w.update(&peer.device, |p| p.addr = Some(at));
                     done::<R, J>(&a, &peer.device, &Ok(rep.clone()));
                     let _ = a.emit("lan", LanEvent { received: received(&rep), paired: Some(peer.name.clone()) });
                     return Ok((peer, rep));

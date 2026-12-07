@@ -1,6 +1,6 @@
 {
   "name": "@primus-fixer/kit",
-  "version": "0.14.2",
+  "version": "0.14.3",
   "description": "Общий интерфейс приложений на kit: тема, элементы экрана, своя полоса окна, экран входа, обмен, обновления",
   "private": true,
   "type": "module",
