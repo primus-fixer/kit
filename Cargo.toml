@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/kit-cloud", "crates/kit-core", "crates/kit-secure", "crates/kit-tauri", "crates/kit-update"]
 
 [workspace.package]
-version = "0.14.2"
+version = "0.14.3"
 edition = "2021"
 publish = false
 repository = "https://github.com/primus-fixer/kit"

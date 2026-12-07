@@ -2205,7 +2205,7 @@ dependencies = [
 
 [[package]]
 name = "kit-cloud"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "base64 0.22.1",
  "kit-core",
@@ -2216,7 +2216,7 @@ dependencies = [
 
 [[package]]
 name = "kit-core"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2235,7 +2235,7 @@ dependencies = [
 
 [[package]]
 name = "kit-secure"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "jni 0.21.1",
  "ndk-context",
@@ -2246,13 +2246,15 @@ dependencies = [
 
 [[package]]
 name = "kit-tauri"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "base64 0.22.1",
  "if-addrs",
+ "jni 0.21.1",
  "kit-cloud",
  "kit-core",
  "kit-secure",
+ "ndk-context",
  "qrcode",
  "serde",
  "serde_json",
@@ -4438,7 +4440,7 @@ dependencies = [
 
 [[package]]
 name = "tauri-plugin-kit-update"
-version = "0.14.2"
+version = "0.14.3"
 dependencies = [
  "semver",
  "serde",

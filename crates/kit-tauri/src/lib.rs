@@ -7,6 +7,7 @@
 
 pub mod cloud;
 pub mod guard;
+mod multicast;
 #[cfg(all(feature = "tray", not(any(target_os = "android", target_os = "ios"))))]
 pub mod tray;
 pub mod wifi;

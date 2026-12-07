@@ -65,9 +65,9 @@ jobs:
             echo "CC_aarch64_linux_android=$BIN/aarch64-linux-android24-clang"
             echo "AR_aarch64_linux_android=$BIN/llvm-ar"
           } >> "$GITHUB_ENV"
-      # Код работы с Keystore и обновлений на телефоне; вход целиком и Kotlin-часть обновлений собираются сборкой
-      # приложения под Android.
-      - run: cargo check -p kit-secure -p kit-core -p tauri-plugin-kit-update --target aarch64-linux-android
+      # Код работы с Keystore, обновлений и замка Wi-Fi на телефоне; вход целиком и Kotlin-часть обновлений
+      # собираются сборкой приложения под Android.
+      - run: cargo check -p kit-secure -p kit-core -p kit-tauri -p tauri-plugin-kit-update --target aarch64-linux-android
 
   scripts:
     name: Сборки — сценарии и донастройка Android
