@@ -214,6 +214,7 @@ pub fn run() {
             lan::lan_pair_qr,
             lan::lan_sync_now,
             lan::lan_unpair,
+            lan::lan_firewall_allow,
             cloud::cloud_status,
             cloud::cloud_app_passwords,
             cloud::cloud_dav_login,

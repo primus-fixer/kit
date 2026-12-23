@@ -422,6 +422,25 @@ fn discovery_answers_only_with_code_or_to_peers() {
     }
 }
 
+/// Запрос поиска повторяется: ответчик, который заработал уже после первого запроса
+/// (по Wi-Fi пакет мог и потеряться), всё равно найден.
+#[test]
+fn discovery_repeats_the_query() {
+    let lan = &POLKA_LAN;
+    let laptop = side(lan, "laptop", "Ноутбук");
+    *lock(&laptop.host.code) = Some(CodeState::new("6WVGHEWK".into()));
+    let port = UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let host = laptop.host.clone();
+    let late = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(150));
+        Responder::start(host, port, lan.tcp_port).unwrap()
+    });
+    let f = discover(lan, &[local(port)], "phone", &[], Duration::from_millis(1200)).unwrap();
+    late.join().unwrap().stop();
+    assert_eq!(f.len(), 1, "первый запрос ушёл, пока ответчика не было, — нашёл повтор");
+    assert_eq!((f[0].name.as_str(), f[0].pairing), ("Ноутбук", true));
+}
+
 /// Подставной ответ на поиск без ключа пары не принимается.
 #[test]
 fn forged_answer_is_ignored() {

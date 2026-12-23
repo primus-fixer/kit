@@ -6,7 +6,18 @@ import { Cut } from './elements';
 export type LanCode = { code: string; secs: number; left: number; wrong: number; qr_svg: string; hosts: string[]; port: number };
 export type LanPeer = { id: string; name: string; online: boolean; syncing: boolean; last: number | null; app: string; error: string | null };
 export type LanNearby = { device: string; name: string; addr: string };
-export type LanView = { name: string; hosts: string[]; code: LanCode | null; note: string | null; peers: LanPeer[]; nearby: LanNearby[] };
+export type LanView = {
+  name: string;
+  hosts: string[];
+  code: LanCode | null;
+  note: string | null;
+  peers: LanPeer[];
+  nearby: LanNearby[];
+  /** Брандмауэр Windows пускает входящие подключения: `false` — нет (кнопка «Разрешить»), нет поля — не Windows или ещё не проверено. */
+  firewall?: boolean | null;
+  /** Включён VPN — имя туннеля или адаптера. */
+  vpn?: string | null;
+};
 export type PairResult = { peer_name: string; sent: number; received: number; files_sent: number; files_received: number; hint: string; remembered: boolean };
 export type LanEvent = { received: number; paired: string | null };
 
@@ -20,6 +31,8 @@ export type WifiApi = {
   lanPairQr: (uri: string) => Promise<PairResult>;
   lanSyncNow: (id: string) => Promise<PairResult>;
   lanUnpair: (id: string) => Promise<LanView>;
+  /** Брандмауэр Windows: разрешить входящие из домашней сети. Нет — кнопки «Разрешить» нет. */
+  lanFirewallAllow?: () => Promise<LanView>;
   onLan: (listener: (e: LanEvent) => void) => Promise<() => void>;
 };
 
@@ -35,6 +48,7 @@ export function wifiCommands(): WifiApi {
     lanPairQr: (uri) => call<PairResult>('lan_pair_qr', { uri }),
     lanSyncNow: (id) => call<PairResult>('lan_sync_now', { id }),
     lanUnpair: (id) => call<LanView>('lan_unpair', { id }),
+    lanFirewallAllow: () => call<LanView>('lan_firewall_allow'),
     onLan: async (listener) => (await import('@tauri-apps/api/event')).listen<LanEvent>('lan', (ev) => listener(ev.payload)),
   };
 }
@@ -263,6 +277,23 @@ export function WifiSection({
         </div>
       )}
 
+      {v?.firewall === false && api.lanFirewallAllow && (
+        <div className="paircard stack-s">
+          <p className="small warn-text">Брандмауэр Windows не пропускает другие устройства: телефон не найдёт этот компьютер и не подключится к нему.</p>
+          <div className="key-actions">
+            <button type="button" className="btn primary small" disabled={busy} onClick={() => act(() => api.lanFirewallAllow!()).then((nv) => nv && apply(nv))}>
+              Разрешить
+            </button>
+          </div>
+          <p className="small muted3">Windows спросит подтверждение администратора. Подключаться смогут только устройства из вашей сети.</p>
+        </div>
+      )}
+      {v?.vpn && (
+        <p className="small warn-text">
+          Включён VPN ({v.vpn}): он может не пускать устройства в сети друг к другу. Если связь или обмен не идут, выключите VPN на это время или разрешите в нём локальную сеть.
+        </p>
+      )}
+
       <span className="small muted wifi-sub">{peers.length ? 'Связать ещё одно устройство' : 'Связать устройства'}</span>
       {v?.code ? (
         <div className="paircard stack-s">
@@ -336,7 +367,7 @@ export function WifiSection({
             ) : (
               <p className="small muted3">
                 {v
-                  ? 'Устройств с показанным кодом не видно. Покажите код на другом устройстве — оно появится здесь. Не появляется — свяжите по адресу: его видно под кодом на том устройстве. Поиск может не пропускать брандмауэр Windows (сеть «Общедоступная») или роутер; по адресу связь всё равно будет.'
+                  ? 'Устройств с показанным кодом не видно. Покажите код на другом устройстве — оно появится здесь. Не появляется — свяжите по адресу: его видно под кодом на том устройстве. Не выйдет и так — появится объяснение, что мешает.'
                   : 'Ищу…'}
               </p>
             )}

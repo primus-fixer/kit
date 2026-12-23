@@ -60,6 +60,8 @@ const CONNECT_WAIT: Duration = Duration::from_secs(4);
 const MAX_CONNECTIONS: usize = 4;
 /// Запросов поиска в секунду разбираем не больше стольких — остальные отбрасываем не глядя.
 const MAX_QUERIES: usize = 60;
+/// Когда (от начала поиска) уходит запрос: первый сразу, потом повторы.
+const QUERY_ROUNDS: [Duration; 3] = [Duration::ZERO, Duration::from_millis(300), Duration::from_millis(700)];
 
 /// Связь по Wi-Fi одного приложения: порты, метки и строки ключей. Менять их нельзя — иначе
 /// устройства с прежней версией перестанут находить и узнавать друг друга.
@@ -825,21 +827,32 @@ pub fn discover(lan: &Lan, targets: &[SocketAddr], me: &str, peers: &[(String, [
         packets.push(lan.datagram(&lan.query_magic, &json!({ "t": "peer", "from": me, "to": id, "n": b64(&n), "m": b64(&m) })));
         nonces.insert(id.clone(), (n, *key));
     }
-    for t in targets {
-        for p in &packets {
-            // Сеть без широковещания или адрес недоступен — пробуем остальные.
-            let _ = sock.send_to(p, t);
+    let send_all = || {
+        for t in targets {
+            for p in &packets {
+                // Сеть без широковещания или адрес недоступен — пробуем остальные.
+                let _ = sock.send_to(p, t);
+            }
         }
-    }
-    let until = Instant::now() + wait;
+    };
+    let start = Instant::now();
+    let until = start + wait;
+    // Запрос уходит несколько раз: по Wi-Fi широковещательный пакет может потеряться,
+    // особенно у телефона в энергосбережении. Повторы — в пределах ожидания.
+    let mut rounds = QUERY_ROUNDS.iter().map(|d| start + *d).filter(|t| *t < until).peekable();
     let mut found: BTreeMap<String, Found> = BTreeMap::new();
     let mut buf = [0u8; 1500];
     loop {
-        let left = until.saturating_duration_since(Instant::now());
+        let now = Instant::now();
+        while rounds.next_if(|t| *t <= now).is_some() {
+            send_all();
+        }
+        let left = until.saturating_duration_since(now);
         if left.is_zero() {
             break;
         }
-        sock.set_read_timeout(Some(left.max(Duration::from_millis(1))))?;
+        let next = rounds.peek().map_or(left, |t| t.saturating_duration_since(now).min(left));
+        sock.set_read_timeout(Some(next.max(Duration::from_millis(1))))?;
         let Ok((n, src)) = sock.recv_from(&mut buf) else { continue };
         let Some(a) = parse_datagram(&lan.answer_magic, &buf[..n]) else { continue };
         let (Some(d), Some(p)) = (a["d"].as_str().filter(|d| valid_id(d) && *d != me), a["p"].as_u64().and_then(|p| u16::try_from(p).ok())) else { continue };
