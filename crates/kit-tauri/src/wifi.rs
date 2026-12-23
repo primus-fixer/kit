@@ -7,6 +7,8 @@
 //! - Сервер обмена и ответ на поиск работают, только пока есть связанные устройства или показан код.
 //! - Связанные устройства в одной сети находят друг друга и обмениваются сами: вскоре после изменений
 //!   и раз в минуту, пока приложение открыто.
+//! - Не подключиться — ошибка говорит почему и что делать (`netcheck`): роутер не пускает устройства
+//!   друг к другу, VPN, брандмауэр; брандмауэр Windows разрешается кнопкой.
 //!
 //! Подключение: приложение кладёт в состояние [`Wifi`] (`app.manage(Wifi::new(…))`), запускает фон
 //! [`start`], зовёт [`on_lock`] при блокировке и объявляет команды экрана макросом
@@ -22,6 +24,7 @@ use kit_secure::KeyNames;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use crate::multicast::MulticastLock;
+use crate::netcheck::{self, Purpose};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -38,6 +41,8 @@ const MAX_PEERS: usize = 16;
 const SCAN_WAIT: Duration = Duration::from_millis(1200);
 /// Устройство «в сети», если его видели за это время.
 const ONLINE: Duration = Duration::from_secs(90);
+/// Брандмауэр Windows перепроверяем не чаще (и после «Разрешить»).
+const FIREWALL_EVERY: Duration = Duration::from_secs(60);
 /// Обмен с найденным устройством — раз в минуту и через 5 секунд после своих изменений
 /// (в отладочной сборке — `<ID>_LAN_EVERY_SECS` и `<ID>_LAN_CHANGE_SECS`).
 const EVERY: u64 = 60;
@@ -92,6 +97,16 @@ pub struct Wifi<J> {
     note: Mutex<Option<(String, Instant)>>,
     manual: AtomicBool,
     wake: (Mutex<bool>, Condvar),
+    /// Брандмауэр Windows: пускает ли входящие (последняя проверка) и когда проверяли.
+    firewall: Mutex<Firewall>,
+}
+
+/// Последняя проверка брандмауэра Windows (на других системах не проверяется).
+#[derive(Default)]
+struct Firewall {
+    allows: Option<bool>,
+    at: Option<Instant>,
+    checking: bool,
 }
 
 impl<J: Device> Wifi<J> {
@@ -111,6 +126,7 @@ impl<J: Device> Wifi<J> {
             note: Mutex::default(),
             manual: AtomicBool::new(false),
             wake: (Mutex::new(false), Condvar::new()),
+            firewall: Mutex::default(),
         }
     }
 
@@ -418,18 +434,20 @@ fn scan<R: Runtime, J: Device>(app: &AppHandle<R>) -> Vec<Found> {
 /// Обмен с одним связанным устройством. Удался — адрес запоминается: по нему обменяемся и тогда,
 /// когда поиск устройство не найдёт.
 fn sync_one<R: Runtime, J: Device>(app: &AppHandle<R>, rec: &PeerRec, addr: SocketAddr) -> Res<SyncReport> {
-    sync_at::<R, J>(app, rec, addr, false)
+    sync_at::<R, J>(app, rec, addr, false, false)
 }
 
 /// Обмен по запомненному адресу, когда поиск устройство не нашёл: его может не пропускать брандмауэр
 /// или роутер, а может, его просто нет в сети. Нет связи по адресу — не ошибка (ничего не пишем).
 fn sync_remembered<R: Runtime, J: Device>(app: &AppHandle<R>, rec: &PeerRec) {
     if let Some(addr) = rec.addr.as_deref().and_then(|a| a.parse::<SocketAddr>().ok()) {
-        let _ = sync_at::<R, J>(app, rec, addr, true);
+        let _ = sync_at::<R, J>(app, rec, addr, true, false);
     }
 }
 
-fn sync_at<R: Runtime, J: Device>(app: &AppHandle<R>, rec: &PeerRec, addr: SocketAddr, quiet_offline: bool) -> Res<SyncReport> {
+/// `quiet_offline` — нет связи по адресу, и ладно (ничего не пишем); `explain` — обмен по кнопке:
+/// нет связи — проверить сеть и сказать почему (несколько секунд).
+fn sync_at<R: Runtime, J: Device>(app: &AppHandle<R>, rec: &PeerRec, addr: SocketAddr, quiet_offline: bool, explain: bool) -> Res<SyncReport> {
     let w = wifi::<R, J>(app);
     {
         let mut busy = lock(&w.busy);
@@ -445,7 +463,8 @@ fn sync_at<R: Runtime, J: Device>(app: &AppHandle<R>, rec: &PeerRec, addr: Socke
             kit_core::Error::Lan(_, m) | kit_core::Error::Peer(m) => m,
             kit_core::Error::Io(e) => {
                 offline = true;
-                format!("Не удалось обменяться с «{}»: {e}", rec.name)
+                let why = if explain { netcheck::explain(&w.lan.names, addr, Purpose::Sync { peer: &rec.name }, netcheck::probe(addr), netcheck::vpn().as_deref()) } else { None };
+                why.unwrap_or_else(|| format!("Не удалось обменяться с «{}»: {e}", rec.name))
             }
             e => format!("Не удалось обменяться с «{}»: {e}", rec.name),
         })
@@ -572,6 +591,11 @@ pub struct LanView {
     peers: Vec<PeerView>,
     /// Устройства с показанным кодом, ещё не связанные.
     nearby: Vec<NearbyView>,
+    /// Брандмауэр Windows пускает входящие подключения к приложению: `false` — нет (показать «Разрешить»),
+    /// `None` — не Windows или ещё не проверили.
+    firewall: Option<bool>,
+    /// Включён VPN — имя туннеля или адаптера: он может не пускать устройства друг к другу.
+    vpn: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -637,6 +661,8 @@ fn view<R: Runtime, J: Device>(app: &AppHandle<R>) -> Res<LanView> {
             .map(|p| PeerView { id: p.id.clone(), name: p.name.clone(), online: seen.get(&p.id).is_some_and(|t| t.elapsed() < ONLINE), syncing: busy.contains(&p.id), last: p.last, app: p.app.clone(), error: p.error.clone() })
             .collect(),
         nearby: found.iter().filter(|f| f.pairing && !peers.iter().any(|p| p.id == f.device)).map(|f| NearbyView { device: f.device.clone(), name: f.name.clone(), addr: f.addr.to_string() }).collect(),
+        firewall: firewall_status::<R, J>(app),
+        vpn: netcheck::vpn(),
     })
 }
 
@@ -702,7 +728,7 @@ pub async fn pair_at<R: Runtime, J: Device>(app: AppHandle<R>, addrs: Vec<Socket
     let (peer, rep) = tauri::async_runtime::spawn_blocking(move || {
         let w = wifi::<R, J>(&a);
         let mut last = None;
-        for addr in addrs {
+        for &addr in &addrs {
             match lan::pair_join(w.lan, addr, &code, &*w.store, &w.id, &w.name, &|peer, key| w.remember(peer, key)) {
                 Ok((peer, rep)) => {
                     // Адрес, по которому связались: по нему обмен пойдёт, даже если поиск это устройство не найдёт.
@@ -717,7 +743,10 @@ pub async fn pair_at<R: Runtime, J: Device>(app: AppHandle<R>, addrs: Vec<Socket
                 Err(e) => return Err(pair_error(e)),
             }
         }
-        Err(last.map(pair_error).unwrap_or_else(|| "Нет адреса для подключения".into()))
+        let Some(e) = last else { return Err("Нет адреса для подключения".into()) };
+        // Ни по одному адресу не подключиться — почему: объясняем по адресу из своей сети, если он есть.
+        let addr = addrs.iter().copied().find(|a| netcheck::in_my_network(a.ip())).unwrap_or(addrs[0]);
+        Err(netcheck::explain(&w.lan.names, addr, Purpose::Pair, netcheck::probe(addr), netcheck::vpn().as_deref()).unwrap_or_else(|| pair_error(e)))
     })
     .await
     .map_err(err)??;
@@ -752,11 +781,61 @@ pub async fn sync_now<R: Runtime, J: Device>(app: AppHandle<R>, id: String) -> R
         let found = scan::<R, J>(&a);
         let addr = found.iter().find(|f| f.peer && f.device == rec.id).map(|f| f.addr).or_else(|| rec.addr.as_deref().and_then(|x| x.parse().ok()));
         let addr = addr.ok_or_else(|| format!("«{}» не видно в сети: откройте «{}» там и проверьте, что устройства в одной сети Wi-Fi", rec.name, w.lan.names.name_acc))?;
-        sync_one::<R, J>(&a, &rec, addr).map(|r| (rec.name.clone(), r))
+        sync_at::<R, J>(&a, &rec, addr, false, true).map(|r| (rec.name.clone(), r))
     })
     .await
     .map_err(err)??;
     Ok(PairResult::of(wifi::<R, J>(&app).lan, name, &r))
+}
+
+/// Брандмауэр Windows для экрана — последняя проверка. Устарела — перепроверить в фоне (PowerShell,
+/// около секунды) и, если изменилось, сказать экрану.
+fn firewall_status<R: Runtime, J: Device>(app: &AppHandle<R>) -> Option<bool> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let w = wifi::<R, J>(app);
+    let mut f = lock(&w.firewall);
+    if !f.checking && f.at.is_none_or(|t| t.elapsed() >= FIREWALL_EVERY) {
+        f.checking = true;
+        let a = app.clone();
+        std::thread::spawn(move || {
+            let allows = netcheck::firewall_allows();
+            let w = wifi::<R, J>(&a);
+            let changed = {
+                let mut f = lock(&w.firewall);
+                // Пока проверяли, правило уже добавили кнопкой — там проверка свежее.
+                if !f.checking {
+                    return;
+                }
+                let changed = f.allows != allows;
+                *f = Firewall { allows, at: Some(Instant::now()), checking: false };
+                changed
+            };
+            if changed {
+                let _ = a.emit("lan", LanEvent { received: 0, paired: None });
+            }
+        });
+    }
+    f.allows
+}
+
+/// Разрешить приложению входящие подключения из домашней сети в брандмауэре Windows: Windows спросит
+/// подтверждение администратора. Прежние правила приложения для входящих (и запрет, если вопрос Windows
+/// закрыли «Отмена») заменяются одним разрешением.
+pub async fn firewall_allow<R: Runtime, J: Device>(app: AppHandle<R>) -> Res<LanView> {
+    unlocked(&app)?;
+    let a = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let w = wifi::<R, J>(&a);
+        netcheck::firewall_allow(&netcheck::firewall_rule(&w.lan.names))?;
+        let allows = netcheck::firewall_allows();
+        *lock(&w.firewall) = Firewall { allows, at: Some(Instant::now()), checking: false };
+        Ok::<_, String>(())
+    })
+    .await
+    .map_err(err)??;
+    view::<R, J>(&app)
 }
 
 /// Отвязать устройство: обмен по Wi-Fi с ним прекращается, записи остаются на обоих.
@@ -775,7 +854,7 @@ pub fn unpair<R: Runtime, J: Device>(app: &AppHandle<R>, id: String) -> Res<LanV
 }
 
 /// Команды экрана связи по Wi-Fi для базы приложения `$store`: `lan_status`, `lan_scan`, `lan_code_start`,
-/// `lan_code_stop`, `lan_pair`, `lan_pair_qr`, `lan_sync_now`, `lan_unpair`. Объявляются в модуле приложения
+/// `lan_code_stop`, `lan_pair`, `lan_pair_qr`, `lan_sync_now`, `lan_unpair`, `lan_firewall_allow`. Объявляются в модуле приложения
 /// и вписываются в `tauri::generate_handler!`. Приложение со своим разбором QR-кода (как «Карман»
 /// с QR прежней версии) пишет `lan_pair_qr` само — тогда его нужно указать после `$store; no_qr`.
 #[macro_export]
@@ -829,6 +908,12 @@ macro_rules! wifi_commands {
         #[::tauri::command]
         pub fn lan_unpair(app: ::tauri::AppHandle, id: String) -> $crate::wifi::Res<$crate::wifi::LanView> {
             $crate::wifi::unpair::<_, $store>(&app, id)
+        }
+
+        /// Брандмауэр Windows: разрешить входящие подключения из домашней сети (Windows спросит подтверждение).
+        #[::tauri::command]
+        pub async fn lan_firewall_allow(app: ::tauri::AppHandle) -> $crate::wifi::Res<$crate::wifi::LanView> {
+            $crate::wifi::firewall_allow::<_, $store>(app).await
         }
     };
 }
