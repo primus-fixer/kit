@@ -948,8 +948,10 @@ select.input {
   text-align: left;
 }
 
+/* Тесно (узкий экран, крупный шрифт системы) — сначала сжимается подсказка, и только потом переносится название. */
 .cut-title {
   flex: none;
+  max-width: calc(100% - 42px);
   font-family: var(--num);
   font-weight: 500;
   font-size: 17px;
@@ -1197,6 +1199,11 @@ select.input {
   height: 20px;
   margin: 2px 0 0;
   accent-color: var(--warn);
+}
+
+/* Включить и выключить — не опасное действие: красная галочка остаётся только у необратимого. */
+.cloud-check input[role='switch'] {
+  accent-color: var(--own);
 }
 
 /* Обновление поверх экрана: «Доступна версия X — Обновить» (update.tsx). На телефоне — сверху, чтобы не спорить с
