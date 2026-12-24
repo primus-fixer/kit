@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ContextMenu, LockScreen, PinFlow, UpdateNotice, applyTheme, store, stored, type PinMode, type ThemeMode } from '@primus-fixer/kit/ui';
+import { ContextMenu, LockScreen, PinFlow, UpdateNotice, applyTheme, store, stored, useAndroidBack, type PinMode, type ThemeMode } from '@primus-fixer/kit/ui';
 import { api, LOCKED, message, type LockStatus } from './api';
 import { Icon, NAME, NAME_ACC } from './ui';
 import Home from './screens/Home';
@@ -168,6 +168,9 @@ export default function App() {
     }),
     [route, history, setToast],
   );
+
+  // «Назад» на телефоне: сначала закрывается набор PIN-кода, потом — шаг к прежнему экрану.
+  useAndroidBack(() => (pinFlow ? setPinFlow(null) : nav.back()), !locked && (!!pinFlow || route.name !== 'home'));
 
   const goTab = (id: Route['name']) => {
     setHistory([]);

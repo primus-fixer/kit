@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "Камера телефона — для QR-кода связи по Wi-Fi",
+  "description": "Камера телефона — для QR-кода связи по Wi-Fi; кнопка «Назад»",
   "platforms": [
     "android",
     "iOS"
@@ -10,6 +10,8 @@
     "main"
   ],
   "permissions": [
-    "barcode-scanner:default"
+    "barcode-scanner:default",
+    "core:app:allow-register-listener",
+    "core:app:allow-remove-listener"
   ]
 }
