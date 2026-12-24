@@ -24,7 +24,7 @@ fn cover_ok(mime: &str, data: &[u8]) -> bool {
 static COVERS: Blobs = Blobs { max: 8 * 1024 * 1024, check: cover_ok, refs: &["$.cover"] };
 
 fn sample() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("polka-0.11.1")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("polka-0.14.0")
 }
 
 fn key(info: &Value) -> [u8; 32] {

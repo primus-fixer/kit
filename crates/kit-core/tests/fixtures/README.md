@@ -1,7 +1,7 @@
 # Образцы форматов
 
-- `polka-0.11.1/` — база «Полки» 0.11.1 (`store.db`) и что в ней лежит (`info.json`) — копия образца
-  из [polka](https://github.com/primus-fixer/polka) (`crates/polka-core/tests/fixtures/v0.11.1`). По ней
+- `polka-0.14.0/` — база «Полки» 0.14.0 (`store.db`) и что в ней лежит (`info.json`) — копия образца
+  из [polka](https://github.com/primus-fixer/polka) (`crates/polka-core/tests/fixtures/v0.14.0`). По ней
   `tests/store_polka.rs` проверяет, что хранилище записей kit (`kit_core::store`, признак `store`) открывает
   базу «Полки» как есть: те же записи, журнал и обложки.
 

@@ -15,11 +15,11 @@
       "aaaa-1-10.pev"
     ],
     [
-      "530d601d095e1e67f164e42158cabb72.pbl",
-      "c3267f0a7797c48d13dfbc8876ef166e.pbl"
+      "694b0b1dce4666b5faf2e1cdce781b7c.pbl",
+      "df17229766f3ed1ad07d5a4b523e540f.pbl"
     ],
     [
-      "b736181da736f79580d3b5ba7fc52b08-0-1.pbk"
+      "726d296be6ea0e8a313c00e4879d9d4b-0-1.pbk"
     ]
   ],
   "db_key": "1515151515151515151515151515151515151515151515151515151515151515",
@@ -40,8 +40,7 @@
     },
     "goal": {
       "2026": {
-        "books": 24,
-        "screen": 12
+        "books": 24
       }
     },
     "mark": {
@@ -88,11 +87,9 @@
           "Фантастика"
         ],
         "id": "a",
-        "kind": "book",
         "note": "Перечитать через год.",
         "pages": 256,
         "rating": 9,
-        "seasons": [],
         "started": "2026-11-02",
         "status": "done",
         "tags": [
@@ -105,59 +102,44 @@
         "added": "2026-11-05",
         "cover": "60d7cc72db8482522a2d16f310ec169361e50f1c00e532902cee7443ac606ce8",
         "creators": [
-          "Андрей Тарковский"
+          "Юваль Ной Харари"
         ],
+        "finished": "2026-11-10",
+        "format": "audio",
         "genres": [],
         "id": "b",
-        "imdb": 8.0,
-        "kind": "film",
-        "kp": 8.100000381469727,
-        "minutes": 163,
-        "seasons": [],
-        "status": "want",
+        "minutes": 900,
+        "original": "Sapiens",
+        "started": "2026-11-05",
+        "status": "done",
         "tags": [],
-        "title": "Сталкер",
-        "year": "1979"
+        "title": "Сапиенс"
       },
       "c": {
         "added": "2026-11-06",
-        "creators": [],
+        "creators": [
+          "Евгений Водолазкин"
+        ],
+        "format": "ebook",
         "genres": [],
         "id": "c",
-        "kind": "series",
-        "seasons": [
-          {
-            "episodes": 5,
-            "no": 1,
-            "seen": [
-              {
-                "ep": 1,
-                "on": "2026-11-07"
-              },
-              {
-                "ep": 2,
-                "on": "2026-11-08"
-              }
-            ]
-          }
-        ],
         "started": "2026-11-07",
         "status": "doing",
         "tags": [],
-        "title": "Чернобыль"
+        "title": "Лавр"
       }
     }
   },
   "strings": {
-    "backup_key": "1:65536:3:1:fUCuN9Y9kt8yc78L91K4gA==:goL9rMu9W7GrnQHdDfTn6vCqXAX5PhX19OGpXP/taAw=",
-    "cloud_group": "b2687d9449b1363d1f899c2c08d1d2c7",
-    "cloud_key": "1:b2687d9449b1363d1f899c2c08d1d2c7:hjpR8Wt0hLq0sF4095JVcfbtnvzm7tZrD6Qf4cpxN7Y=",
+    "backup_key": "1:65536:3:1:HVkIJQKsz9ojW+2LRU39bA==:r7MOFZKhO/2ekyY2VjuKBdRyDA0dOiKhHZpm017UxIo=",
+    "cloud_group": "7cce8b983b0fa8aede5bcff6735a4cb1",
+    "cloud_key": "1:7cce8b983b0fa8aede5bcff6735a4cb1:l9iOgBQN2jGy/WnfUagfN0gb7349QPiOZ3EGd+d5GUU=",
     "code_shown": "6WVG-HEWK",
     "event_name": "aaaa-1-500.pev",
     "link_proof": "554563ff54e07a95654feef3e997189a419816c1bb170198509f4221864d3c2c",
     "qr_invite": "polka://pair?v=1&d=a1b2c3&n=0J3QvtGD0YLQsdGD0Lo&h=192.168.1.20,10.0.0.5&p=47510&c=6WVGHEWK"
   },
-  "version": "0.11.1",
+  "version": "0.14.0",
   "versions": {
     "aaaa": 10
   }
