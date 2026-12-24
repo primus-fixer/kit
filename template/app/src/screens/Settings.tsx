@@ -3,6 +3,7 @@ import { SCHEMES, UpdateSection, type ThemeMode } from '@primus-fixer/kit/ui';
 import type { Nav } from '../App';
 import { api, inApp, message, type About } from '../api';
 import { Cut, NAME, Seg } from '../ui';
+import BackupSection from './Backup';
 import CloudSection from './Cloud';
 import SecuritySection, { type Security } from './Security';
 import WifiSection from './Wifi';
@@ -15,7 +16,7 @@ type Props = {
   nav: Nav;
   /** Вход по PIN-коду и отпечатку. */
   security: Security;
-  /** Пришли записи с другого устройства — перечитать. */
+  /** Пришли записи с другого устройства или из копии — перечитать. */
   onSynced: () => void;
 };
 
@@ -71,6 +72,8 @@ export default function Settings({ scheme, setScheme, mode, setMode, nav, securi
       <WifiSection onSynced={onSynced} />
 
       <CloudSection />
+
+      <BackupSection toast={nav.toast} onRestored={onSynced} />
 
       <UpdateSection api={api} />
 

@@ -15,7 +15,7 @@ use crate::cloud::blob_id;
 use crate::db;
 use crate::error::{Error, Result};
 use crate::sync::{NoFile, VersionVector};
-use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -117,30 +117,40 @@ impl Store {
         db::meta_prefix(&self.conn, prefix).map_err(db_err)
     }
 
-    fn record(&mut self, body: EventBody) -> Result<()> {
+    /// Несколько изменений разом: записываются все или ни одного. Так действие, которое меняет две-три записи,
+    /// не останется сделанным наполовину, а диск ждут один раз. Каждое изменение — своё событие журнала.
+    pub fn write(&mut self, changes: Vec<EventBody>) -> Result<()> {
+        if changes.is_empty() {
+            return Ok(());
+        }
+        for (kind, id) in changes.iter().map(|c| match c {
+            EventBody::Put { kind, id, .. } | EventBody::Del { kind, id } => (kind, id),
+        }) {
+            if kind.is_empty() || id.is_empty() {
+                return Err(bad("пустой вид или номер записи"));
+            }
+        }
         let device = self.device.clone();
-        let tx = self.conn.transaction().map_err(db_err)?;
+        // Право на запись берётся сразу: если в ту же базу пишет второй процесс (служба, уведомление), ждём его, а не
+        // получаем отказ на полпути.
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_err)?;
         let (seq, lamport) = db::next(&tx, &device).map_err(db_err)?;
-        let ev = Event { device, seq, lamport, body };
-        db::insert_event(&tx, &ev.device, ev.seq, ev.lamport, &serde_json::to_string(&ev.body)?).map_err(db_err)?;
-        apply(&tx, &ev)?;
+        for (n, body) in (0..).zip(changes) {
+            let ev = Event { device: device.clone(), seq: seq + n, lamport: lamport + n, body };
+            db::insert_event(&tx, &ev.device, ev.seq, ev.lamport, &serde_json::to_string(&ev.body)?).map_err(db_err)?;
+            apply(&tx, &ev)?;
+        }
         tx.commit().map_err(db_err)
     }
 
     /// Записать значение (новое или изменённое): событие в журнал и запись в таблицу.
     pub fn put<T: Serialize>(&mut self, kind: &str, id: &str, value: &T) -> Result<()> {
-        if kind.is_empty() || id.is_empty() {
-            return Err(bad("пустой вид или номер записи"));
-        }
         let data = serde_json::to_value(value)?;
-        self.record(EventBody::Put { kind: kind.into(), id: id.into(), data })
+        self.write(vec![EventBody::Put { kind: kind.into(), id: id.into(), data }])
     }
 
     pub fn delete(&mut self, kind: &str, id: &str) -> Result<()> {
-        if kind.is_empty() || id.is_empty() {
-            return Err(bad("пустой вид или номер записи"));
-        }
-        self.record(EventBody::Del { kind: kind.into(), id: id.into() })
+        self.write(vec![EventBody::Del { kind: kind.into(), id: id.into() }])
     }
 
     pub fn get<T: DeserializeOwned>(&self, kind: &str, id: &str) -> Result<Option<T>> {
@@ -266,7 +276,7 @@ impl Store {
 
     /// Принять события другого устройства. Уже известные пропускаются. Возвращает число новых.
     pub fn apply_remote(&mut self, events: &[Event]) -> Result<usize> {
-        let tx = self.conn.transaction().map_err(db_err)?;
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_err)?;
         let mut added = 0;
         for ev in events {
             if !db::insert_event(&tx, &ev.device, ev.seq, ev.lamport, &serde_json::to_string(&ev.body)?).map_err(db_err)? {
@@ -444,6 +454,49 @@ mod tests {
         assert_eq!(Store::event_count(&s).unwrap(), 4);
         assert!(s.put("", "x", &1).is_err());
         assert!(s.delete("note", "").is_err());
+    }
+
+    #[test]
+    fn several_changes_are_written_together_or_not_at_all() {
+        let dir = Tmp::new();
+        let mut s = open(dir.path(), "a.db", "aaaa");
+        s.put("note", "1", &note("1", "было")).unwrap();
+        let put = |id: &str, text: &str| EventBody::Put { kind: "note".into(), id: id.into(), data: serde_json::to_value(note(id, text)).unwrap() };
+        s.write(vec![put("1", "стало"), put("2", "новое"), EventBody::Del { kind: "note".into(), id: "1".into() }]).unwrap();
+        assert_eq!(s.list::<Note>("note").unwrap(), vec![note("2", "новое")]);
+        // Каждое изменение — своё событие, номера и часы — подряд.
+        let evs = s.events_range("aaaa", 1, 99).unwrap();
+        assert_eq!(evs.iter().map(|e| (e.seq, e.lamport)).collect::<Vec<_>>(), [(1, 1), (2, 2), (3, 3), (4, 4)]);
+        // Одно изменение не подходит — не записано ни одного.
+        assert!(s.write(vec![put("3", "лишнее"), put("", "без номера")]).is_err());
+        assert_eq!(s.get::<Note>("note", "3").unwrap(), None);
+        s.write(Vec::new()).unwrap();
+        assert_eq!(Store::event_count(&s).unwrap(), 4);
+    }
+
+    /// Окно и служба (уведомление, виджет) пишут в одну базу: ждут друг друга, а не получают отказ, и номера событий
+    /// не повторяются.
+    #[test]
+    fn two_connections_write_to_one_base_without_refusals() {
+        let dir = Tmp::new();
+        drop(open(dir.path(), "a.db", "aaaa"));
+        let writers: Vec<_> = (0..2)
+            .map(|w| {
+                let mut s = open(dir.path(), "a.db", "aaaa");
+                std::thread::spawn(move || {
+                    for n in 0..100 {
+                        let id = format!("{w}-{n}");
+                        s.put("note", &id, &note(&id, "x")).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for w in writers {
+            w.join().unwrap();
+        }
+        let s = open(dir.path(), "a.db", "aaaa");
+        assert_eq!((s.list::<Note>("note").unwrap().len(), Store::event_count(&s).unwrap()), (200, 200));
+        assert_eq!(s.versions().unwrap().get("aaaa"), Some(&200));
     }
 
     #[test]

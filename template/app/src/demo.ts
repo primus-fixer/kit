@@ -1,7 +1,8 @@
 // Демо в браузере (`npm run dev`): те же команды, что у приложения, но в памяти — для разработки экранов
 // без Tauri. Связи по Wi-Fi и облака здесь нет: разделы показывают, как они выглядят.
 import type { Api, LockStatus } from './api';
-import type { CloudStatus, LanView } from '@primus-fixer/kit/ui';
+import { demoBackup, type CloudStatus, type LanView } from '@primus-fixer/kit/ui';
+import { NAME } from './ui';
 
 let pin: string | null = null;
 let locked = false;
@@ -124,6 +125,7 @@ export const demo: Api = {
     return { ...cloud };
   },
   onCloud: quiet,
+  ...demoBackup({ name: NAME, ext: '__ID__' }),
   updateCurrent: async () => __APP_VERSION__,
   updateCheck: async () => ({ current: __APP_VERSION__, update: null }),
   updateInstall: async () => {

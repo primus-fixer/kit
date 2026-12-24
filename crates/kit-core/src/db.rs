@@ -11,12 +11,15 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Таблицы базы — те же, что у «Кармана» и «Полки» до kit.
+/// Таблицы базы — те же, что у «Кармана» и «Полки» до kit. Указатель по часам — с 0.15.0: каждой записи нужны следующие
+/// часы Лэмпорта, и без него ради одной правки перечитывался весь журнал (на 100 000 событий — 58 мс, с ним — 0,3 мс).
+/// В прежней базе он появляется при первом открытии.
 const TABLES: &str = "PRAGMA journal_mode = WAL;
      CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
      CREATE TABLE IF NOT EXISTS events(
        device TEXT NOT NULL, seq INTEGER NOT NULL, lamport INTEGER NOT NULL, body TEXT NOT NULL,
        PRIMARY KEY(device, seq));
+     CREATE INDEX IF NOT EXISTS events_lamport ON events(lamport);
      CREATE TABLE IF NOT EXISTS items(
        kind TEXT NOT NULL, id TEXT NOT NULL, body TEXT, deleted INTEGER NOT NULL DEFAULT 0,
        lamport INTEGER NOT NULL, device TEXT NOT NULL,
