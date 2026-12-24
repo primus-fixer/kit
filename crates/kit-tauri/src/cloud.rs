@@ -198,7 +198,7 @@ fn sky<R: Runtime, J: CloudStore + Device>(app: &AppHandle<R>) -> tauri::State<'
     app.state::<Sky<J>>()
 }
 
-fn unlocked<R: Runtime>(app: &AppHandle<R>) -> Res<()> {
+pub(crate) fn unlocked<R: Runtime>(app: &AppHandle<R>) -> Res<()> {
     match app.try_state::<Lock>() {
         Some(l) => l.check(),
         None => Ok(()),

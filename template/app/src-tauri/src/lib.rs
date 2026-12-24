@@ -1,7 +1,7 @@
 //! «__NAME__»: мост между экранами и ядром `__ID__-core`.
 //!
-//! Вход по PIN-коду, отпечатку и Windows Hello (`kit_tauri::guard`), связь по Wi-Fi и облако — общие,
-//! из kit. Пока приложение заблокировано, команды с данными отвечают `locked`. Свои команды экранов
+//! Вход по PIN-коду, отпечатку и Windows Hello (`kit_tauri::guard`), связь по Wi-Fi, облако и резервные
+//! копии — общие, из kit. Пока приложение заблокировано, команды с данными отвечают `locked`. Свои команды экранов
 //! добавляются сюда и в `generate_handler!` ниже.
 
 use __CRATE__::Store;
@@ -10,6 +10,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{Manager, State};
 
+mod backup;
 mod cloud;
 mod lan;
 mod names;
@@ -160,7 +161,7 @@ fn show_main(app: &tauri::AppHandle) {
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)));
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app))).plugin(tauri_plugin_dialog::init());
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_biometric::init()).plugin(tauri_plugin_barcode_scanner::init());
     builder
@@ -170,6 +171,8 @@ pub fn run() {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
+            // Файлы копий, которые начали загружать для восстановления и бросили.
+            kit_tauri::backup::clean_uploads(&dir);
             let db = dir.join("__ID__.db");
             let me = load_identity(&dir)?;
             let key = load_key(&dir, &db)?;
@@ -185,9 +188,11 @@ pub fn run() {
             app.manage(guard.clone());
             app.manage(cloud::Sky::new(cloud::settings(), store.clone(), None));
             app.manage(lan::Wifi::new(&__CRATE__::LAN, &names::KEYS, store.clone(), me.id.clone(), device_name()));
+            app.manage(backup::copies(store.clone(), device_name()));
             app.manage(AppState { store, guard });
             lan::start(app.handle().clone());
             cloud::start(app.handle().clone());
+            backup::start(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -222,6 +227,16 @@ pub fn run() {
             cloud::cloud_sync_now,
             cloud::cloud_every,
             cloud::cloud_disconnect,
+            backup::backup_status,
+            backup::backup_password,
+            backup::backup_every,
+            backup::backup_dir,
+            backup::backup_pick_dir,
+            backup::backup_now,
+            backup::backup_upload,
+            backup::backup_inspect,
+            backup::backup_restore,
+            backup::backup_discard,
             about,
         ])
         .run(tauri::generate_context!())

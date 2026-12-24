@@ -19,10 +19,10 @@ serde_json = "1"
 getrandom = "0.3"
 __ID__-core = { path = "../../crates/__ID__-core" }
 # Общий модуль kit __KIT_VERSION__ (https://github.com/primus-fixer/kit): ключ базы в хранилище системы,
-# вход по PIN-коду, обмен по Wi-Fi и облако в приложении, обновления.
+# вход по PIN-коду, обмен по Wi-Fi, облако и резервные копии в приложении, обновления.
 kit-core = { git = "https://github.com/primus-fixer/kit", rev = "__KIT_REV__" }
 kit-secure = { git = "https://github.com/primus-fixer/kit", rev = "__KIT_REV__" }
-kit-tauri = { git = "https://github.com/primus-fixer/kit", rev = "__KIT_REV__" }
+kit-tauri = { git = "https://github.com/primus-fixer/kit", rev = "__KIT_REV__", features = ["backup"] }
 # Обновления: новая версия из выпусков на GitHub — «Доступна версия X — Обновить».
 tauri-plugin-kit-update = { git = "https://github.com/primus-fixer/kit", rev = "__KIT_REV__" }
 # Облако: страница Яндекс ID, где создают пароль приложения, открывается в браузере.
@@ -37,3 +37,5 @@ tauri-plugin-barcode-scanner = "2"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # Второй запуск открывает уже работающее окно.
 tauri-plugin-single-instance = "2"
+# Папка резервных копий выбирается в окне системы.
+tauri-plugin-dialog = "2"

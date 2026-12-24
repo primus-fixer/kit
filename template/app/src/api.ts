@@ -1,6 +1,6 @@
-// Команды приложения: вход, связь по Wi-Fi, облако и обновления — общие, из kit; свои команды — ниже.
+// Команды приложения: вход, связь по Wi-Fi, облако, резервные копии и обновления — общие, из kit; свои — ниже.
 // В браузере (`npm run dev`) вместо них — демо в памяти (demo.ts).
-import { cloudCommands, lockCommands, updateCommands, wifiCommands } from '@primus-fixer/kit/ui';
+import { backupCommands, cloudCommands, lockCommands, updateCommands, wifiCommands } from '@primus-fixer/kit/ui';
 import { demo } from './demo';
 
 export { LOCKED, type LockStatus } from '@primus-fixer/kit/ui';
@@ -16,9 +16,10 @@ const call = async <T,>(cmd: string, args?: Record<string, unknown>) => (await i
 const real = {
   // Вход по PIN-коду, отпечатку и Windows Hello — команды kit-tauri.
   ...lockCommands(),
-  // Связь по Wi-Fi и облако — команды kit-tauri.
+  // Связь по Wi-Fi, облако и резервные копии — команды kit-tauri.
   ...wifiCommands(),
   ...cloudCommands(),
+  ...backupCommands(),
   // Обновления из выпусков на GitHub — плагин kit-update.
   ...updateCommands(),
   about: () => call<About>('about'),

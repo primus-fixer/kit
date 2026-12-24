@@ -1,6 +1,6 @@
 [package]
 name = "kit-tauri"
-description = "Общая часть приложений на Tauri: вход по PIN-коду, отпечатку и Windows Hello, блокировка, связь по Wi-Fi и облако в приложении, значок в трее"
+description = "Общая часть приложений на Tauri: вход по PIN-коду, отпечатку и Windows Hello, блокировка, связь по Wi-Fi и облако в приложении, резервные копии, значок в трее"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -33,10 +33,21 @@ ndk-context = "0.1"
 # подключает приложение (с аргументом `tray::HIDDEN`).
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = { version = "2", optional = true }
+# Резервные копии (признак `backup`): папка — в окне системы, время в имени файла — местное. Плагин окон подключает
+# приложение.
+tauri-plugin-dialog = { version = "2", optional = true }
+chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }
 
 [features]
 # Значок в трее и запуск вместе с компьютером (`tray`): для приложений, которые работают в фоне.
 tray = ["tauri/tray-icon", "dep:tauri-plugin-autostart"]
+# Резервные копии (`backup`): пароль, папка, автокопии и восстановление.
+backup = ["dep:tauri-plugin-dialog", "dep:chrono"]
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
+
+# Проверка копий — на настоящей базе записей. На Windows проверочные программы с Tauri не запускаются, и
+# собирать ради них SQLCipher незачем.
+[target.'cfg(not(windows))'.dev-dependencies]
+kit-core = { path = "../kit-core", features = ["store"] }

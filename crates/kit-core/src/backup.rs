@@ -10,7 +10,7 @@
 //!
 //! Формат — тот, в котором «Карман» и «Полка» делали копии до общего модуля; чем приложения различаются
 //! (метка, расширение, название, свои записи), описывает [`Format`]. Что класть в копию и как добавлять
-//! прочитанное в базу, решает приложение.
+//! прочитанное в базу, решает приложение; журнал целиком — [`journal`].
 
 use crate::error::{Error, Result};
 use crate::AppNames;
@@ -25,6 +25,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::Path;
+
+pub mod journal;
 
 /// Версия формата файла.
 pub const FORMAT: u16 = 1;

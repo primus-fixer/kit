@@ -44,6 +44,8 @@ refuse "создал «Полку» заново" --id polka --latin Polka --tag
 refuse "создал bridge — название «Моста» 1.1.0" --id bridge --latin Bridge --tag OTH --tcp 47592 --udp 47593
 refuse "создал «Мост» с чужой меткой" --id most --latin Most --tag OTH --tcp 47810 --udp 47811
 refuse "создал «Мост» с чужими портами" --id most --latin Most --tag MST --tcp 47592 --udp 47593
+refuse "взял порт «Доски»" --id other --latin Other --tag OTH --tcp 47592 --udp 47531
+refuse "создал «Доску» с чужой меткой" --id doska --latin Doska --tag OTH --tcp 47530 --udp 47531
 [ ! -e "$WORK/other" ] || { echo "new-app начал писать файлы, хотя отказал" >&2; exit 1; }
 
 # Приложение из списка занятых — только со своими меткой и портами.

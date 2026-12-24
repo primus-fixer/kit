@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LockScreen, PinFlow, UpdateNotice, applyTheme, store, stored, type PinMode, type ThemeMode } from '@primus-fixer/kit/ui';
+import { ContextMenu, LockScreen, PinFlow, UpdateNotice, applyTheme, store, stored, type PinMode, type ThemeMode } from '@primus-fixer/kit/ui';
 import { api, LOCKED, message, type LockStatus } from './api';
 import { Icon, NAME, NAME_ACC } from './ui';
 import Home from './screens/Home';
@@ -222,6 +222,8 @@ export default function App() {
           }}
         />
       )}
+      {/* Меню по правой кнопке мыши; без него — и без меню браузера. */}
+      <ContextMenu />
       {toast && (
         <div className="toast" role="status" onClick={() => showToast(null)}>
           {toast}

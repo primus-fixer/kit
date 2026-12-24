@@ -4,10 +4,13 @@
 //! коннектора для Claude ([`mcp`]), связь коннектора с запущенным приложением ([`link`]) и формат
 //! резервной копии ([`backup`]), протокол синхронизации устройств ([`sync`]), связь по Wi-Fi
 //! ([`lan`]), облако ([`cloud`]), общая часть зашифрованной базы с журналом изменений (`db`,
-//! признак `db`) и записи приложения поверх неё (`store`, признак `store`) — см. `docs/plan.md`.
+//! признак `db`) и записи приложения поверх неё (`store`, признак `store`), дата без пояса ([`date`]) и
+//! производственный календарь ([`calendar`]) — см. `docs/plan.md`.
 
 pub mod backup;
+pub mod calendar;
 pub mod cloud;
+pub mod date;
 #[cfg(feature = "db")]
 pub mod db;
 pub mod error;
@@ -19,6 +22,7 @@ pub mod pin;
 pub mod store;
 pub mod sync;
 
+pub use date::Date;
 pub use error::{Error, Result};
 
 /// Как приложение называется в сообщениях.

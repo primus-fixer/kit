@@ -1075,6 +1075,37 @@ select.input {
   gap: 16px;
 }
 
+/* Резервная копия (backup.tsx): восстановление из файла, папка. */
+
+.restore {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surf);
+}
+
+.restore-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.restore-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.backup-sub {
+  display: block;
+}
+
+.backup-dir {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* Связь по Wi-Fi и облако — общие разделы (wifi.tsx, cloud.tsx). */
 
 .wifi-sub {
@@ -1218,4 +1249,158 @@ select.input {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* Меню под кнопкой («Ещё»): стоит в `.menu-anchor` вместе с кнопкой. */
+
+.menu-anchor {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--bg);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.18);
+}
+
+.menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menu button:hover {
+  background: var(--inset);
+}
+
+/* Контекстное меню (menu.tsx): у указателя, поверх всего. Пункты ниже, чем в меню «Ещё», — как в меню системы;
+   на сенсорном экране — обычной высоты. */
+
+.menu.ctx-menu {
+  position: fixed;
+  right: auto;
+  z-index: 60;
+  min-width: 230px;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.ctx-menu button {
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.ctx-menu button:focus-visible {
+  outline: none;
+  background: var(--inset);
+}
+
+.ctx-menu button:disabled {
+  color: var(--ink3);
+}
+
+.ctx-menu button:disabled:hover {
+  background: none;
+}
+
+.ctx-menu button.danger {
+  color: var(--warn);
+}
+
+.ctx-menu button.strong {
+  font-weight: 600;
+}
+
+.ctx-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ctx-pad {
+  flex: none;
+  width: 18px;
+}
+
+.ctx-keys {
+  margin-left: 18px;
+  color: var(--ink3);
+  font-size: 12px;
+}
+
+.ctx-sep {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--line);
+}
+
+@media (pointer: coarse) {
+  .ctx-menu button {
+    min-height: 44px;
+    font-size: 15px;
+  }
+}
+
+/* «Клавиши» (keys.tsx): клавиши слева, что делают — справа. */
+
+.keys-title {
+  margin-top: 4px;
+}
+
+.keys-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.keys-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 40%) 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.keys-row dt,
+.keys-row dd {
+  margin: 0;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  background: var(--inset);
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: center;
 }

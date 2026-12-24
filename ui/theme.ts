@@ -23,7 +23,12 @@ export const SCHEMES: Record<string, Scheme> = {
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
-export function applyTheme(schemeId: string, mode: ThemeMode): 'light' | 'dark' {
+/** Переменные, которые задала прошлая тема: чего в новой нет, убирается. */
+let applied: string[] = [];
+
+/** Применяет цвета: схему kit по имени или свои цвета приложения — светлые и тёмные (своё оформление экрана; кроме
+ * переменных схемы в них могут быть и свои). Возвращает, какая тема вышла. */
+export function applyTheme(scheme: string | Pick<Scheme, 'light' | 'dark'>, mode: ThemeMode): 'light' | 'dark' {
   let resolved: 'light' | 'dark' = mode === 'dark' ? 'dark' : 'light';
   if (mode === 'system') {
     try {
@@ -32,9 +37,11 @@ export function applyTheme(schemeId: string, mode: ThemeMode): 'light' | 'dark' 
       resolved = 'light';
     }
   }
-  const t = (SCHEMES[schemeId] || SCHEMES.shield)[resolved];
+  const t = (typeof scheme === 'string' ? SCHEMES[scheme] || SCHEMES.shield : scheme)[resolved];
   const root = document.documentElement;
-  for (const k of Object.keys(t)) root.style.setProperty('--' + k, t[k]);
+  for (const k of applied) if (!(k in t)) root.style.removeProperty('--' + k);
+  applied = Object.keys(t);
+  for (const k of applied) root.style.setProperty('--' + k, t[k]);
   root.style.setProperty('--scrim', resolved === 'dark' ? 'rgba(0,0,0,.6)' : 'rgba(15,25,32,.45)');
   root.style.colorScheme = resolved;
   return resolved;
