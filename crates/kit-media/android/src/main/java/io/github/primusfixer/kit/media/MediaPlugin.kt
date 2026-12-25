@@ -4,10 +4,12 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.os.Environment
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.util.Base64
 import android.webkit.WebView
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -48,6 +50,22 @@ class MediaPlugin(private val activity: Activity) : Plugin(activity) {
     override fun load(webView: WebView) {
         super.load(webView)
         web = webView
+        tidy()
+    }
+
+    override fun onResume(activity: AppCompatActivity) = tidy()
+
+    /**
+     * Снимок с камеры WebView получает файлом в папке приложения — в полном размере и незашифрованным — и там его забывает.
+     * Странице он нужен, только пока она его читает.
+     */
+    private fun tidy() {
+        thread(name = "kit-tidy") {
+            val old = System.currentTimeMillis() - TAKEN_FOR
+            activity.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
+                ?.listFiles { file -> file.name.startsWith("JPEG_") && file.lastModified() < old }
+                ?.forEach { it.delete() }
+        }
     }
 
     /** Страница уходит в печать системы: поля и размер листа — уже те, что выбраны в приложении. */
@@ -106,5 +124,10 @@ class MediaPlugin(private val activity: Activity) : Plugin(activity) {
         } catch (e: Exception) {
             invoke.reject(e.message ?: e.toString())
         }
+    }
+
+    private companion object {
+        /** Десяти минут хватит прочитать снимок и на самом медленном телефоне. */
+        const val TAKEN_FOR = 10 * 60_000L
     }
 }
