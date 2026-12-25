@@ -1,11 +1,11 @@
 ## Default Permission
 
-Печать страницы и чтение снимка, который WebView сам не открывает (HEIC)
+Печать страницы и снимки из галереи и с камеры
 
 #### This default permission set includes the following:
 
 - `allow-print`
-- `allow-jpeg`
+- `allow-pick`
 
 ## Permission Table
 
@@ -19,12 +19,12 @@
 <tr>
 <td>
 
-`kit-media:allow-jpeg`
+`kit-media:allow-pick`
 
 </td>
 <td>
 
-Enables the jpeg command without any pre-configured scope.
+Enables the pick command without any pre-configured scope.
 
 </td>
 </tr>
@@ -32,12 +32,12 @@ Enables the jpeg command without any pre-configured scope.
 <tr>
 <td>
 
-`kit-media:deny-jpeg`
+`kit-media:deny-pick`
 
 </td>
 <td>
 
-Denies the jpeg command without any pre-configured scope.
+Denies the pick command without any pre-configured scope.
 
 </td>
 </tr>

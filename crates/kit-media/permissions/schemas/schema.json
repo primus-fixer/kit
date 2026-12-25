@@ -295,16 +295,16 @@
       "type": "string",
       "oneOf": [
         {
-          "description": "Enables the jpeg command without any pre-configured scope.",
+          "description": "Enables the pick command without any pre-configured scope.",
           "type": "string",
-          "const": "allow-jpeg",
-          "markdownDescription": "Enables the jpeg command without any pre-configured scope."
+          "const": "allow-pick",
+          "markdownDescription": "Enables the pick command without any pre-configured scope."
         },
         {
-          "description": "Denies the jpeg command without any pre-configured scope.",
+          "description": "Denies the pick command without any pre-configured scope.",
           "type": "string",
-          "const": "deny-jpeg",
-          "markdownDescription": "Denies the jpeg command without any pre-configured scope."
+          "const": "deny-pick",
+          "markdownDescription": "Denies the pick command without any pre-configured scope."
         },
         {
           "description": "Enables the print command without any pre-configured scope.",
@@ -319,10 +319,10 @@
           "markdownDescription": "Denies the print command without any pre-configured scope."
         },
         {
-          "description": "Печать страницы и чтение снимка, который WebView сам не открывает (HEIC)\n#### This default permission set includes:\n\n- `allow-print`\n- `allow-jpeg`",
+          "description": "Печать страницы и снимки из галереи и с камеры\n#### This default permission set includes:\n\n- `allow-print`\n- `allow-pick`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Печать страницы и чтение снимка, который WebView сам не открывает (HEIC)\n#### This default permission set includes:\n\n- `allow-print`\n- `allow-jpeg`"
+          "markdownDescription": "Печать страницы и снимки из галереи и с камеры\n#### This default permission set includes:\n\n- `allow-print`\n- `allow-pick`"
         }
       ]
     }

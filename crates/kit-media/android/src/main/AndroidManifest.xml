@@ -1,13 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Без этого Android 11 и новее не говорит WebView, что камера есть, и вместо неё открывается выбор файла. -->
-    <queries>
-        <intent>
-            <action android:name="android.media.action.IMAGE_CAPTURE" />
-        </intent>
-    </queries>
-
     <application>
         <!-- Свой класс поставщика файлов: у приложения или другого модуля может быть свой FileProvider. -->
         <provider

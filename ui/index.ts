@@ -8,7 +8,7 @@ export { Bar, Cut, Header, Row, Seg } from './elements';
 export { ContextMenu, copy, openMenu, textItems, type MenuFrom, type MenuItem } from './menu';
 export { KeysSheet, keyHint, keyOf, overlayOpen, typing, useKeys, type KeyGroup, type KeyHint } from './keys';
 export { useAndroidBack } from './back';
-export { imagesOf, openImage, pickFiles, printPage, toJpeg, type Paper } from './media';
+export { imagesOf, openImage, pickFiles, pickPhotos, printPage, toJpeg, toJpegs, type Jpeg, type Paper, type Picked } from './media';
 export { default as TitleBar, customTitleBar, setTitleBarColors } from './TitleBar';
 export { LOCKED, LockScreen, PinFlow, bioLabel, isWindows, lockCommands, type LockApi, type LockNames, type LockStatus, type PinMode } from './lock';
 export { WifiSection, agoText, wifiCommands, type LanCode, type LanEvent, type LanNearby, type LanPeer, type LanView, type PairResult, type WifiApi, type WifiWords } from './wifi';

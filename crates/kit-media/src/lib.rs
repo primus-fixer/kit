@@ -1,17 +1,16 @@
 //! Снимки и печать на Android — то, чего WebView там не умеет сам. На компьютере модуль подключается, но ничего не делает:
-//! печатает `window.print()`, снимок сохраняется файлом, HEIC не открывается нигде.
+//! печатает `window.print()`, снимок выбирают и сохраняют файлом, HEIC не открывается нигде.
 //!
 //! - **Печать.** `window.print()` в WebView на Android не работает вовсе. Команда `print` отдаёт страницу печати системы:
 //!   на бумагу уходит то, что страница оставляет для `@media print`, а в окне печати есть и «Сохранить как PDF».
-//! - **Снимки HEIC.** Так снимают iPhone и часть телефонов Samsung, а WebView их не показывает. Команда `jpeg` читает их
-//!   средствами Android, сразу уменьшает и поворачивает как надо.
-//! - **Камера.** `<input capture>` открывает её и сам, но видит только с этим модулем: он объявляет, что камера приложению
-//!   нужна. Снимок WebView оставляет в папке приложения в полном размере — модуль его оттуда убирает.
+//! - **Снимки.** Команда `pick` открывает галерею или камеру, а выбранное читает сама: из галереи WebView отдаёт странице не
+//!   всякий снимок, HEIC (так снимают iPhone и часть телефонов Samsung) не показывает вовсе, а снятое камерой оставляет в папке
+//!   приложения в полном размере. Здесь снимок сразу уменьшен и повёрнут как надо, а лишнего не остаётся.
 //! - **«Поделиться».** [`Media::share`] кладёт файл в кэш приложения и открывает окно «Поделиться». Файл лежит там
 //!   расшифрованным, поэтому прежние убираются при запуске и перед следующим.
 //!
 //! Подключение: `.plugin(tauri_plugin_kit_media::init())`, в разрешениях — `kit-media:default`, на экране — `printPage` и
-//! `openImage` из `@primus-fixer/kit/ui`. Kotlin без окна (виджет, «Поделиться» в приложение) пользуется `Jpeg` из модуля
+//! `pickPhotos` из `@primus-fixer/kit/ui`. Kotlin без окна (виджет, «Поделиться» в приложение) пользуется `Jpeg` из модуля
 //! `:tauri-plugin-kit-media`.
 
 use serde::{Deserialize, Serialize};
@@ -53,11 +52,21 @@ struct PrintArgs {
     paper: Paper,
 }
 
+/// Что выбрали: у каждого снимка — по JPEG на каждую из сторон, о которых спросили.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Picked {
+    pub shots: Vec<Vec<Jpeg>>,
+    /// Сколько не открылось и сколько выбрали сверх того, что просили.
+    pub bad: u32,
+    pub more: u32,
+}
+
 #[derive(Serialize)]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
-struct JpegArgs {
-    data: String,
-    side: u32,
+struct PickArgs {
+    camera: bool,
+    most: u32,
+    sides: Vec<u32>,
 }
 
 #[derive(Serialize)]
@@ -85,6 +94,17 @@ impl<R: Runtime> Media<R> {
 
     #[cfg(not(target_os = "android"))]
     fn ask<T: serde::de::DeserializeOwned>(&self, _what: &str, _args: impl Serialize) -> Res<T> {
+        Err(ONLY_ANDROID.into())
+    }
+
+    /// Для команд, которые ждут человека: поток приложения в это время свободен.
+    #[cfg(target_os = "android")]
+    async fn wait<T: serde::de::DeserializeOwned>(&self, what: &str, args: impl Serialize) -> Res<T> {
+        self.handle.run_mobile_plugin_async(what, args).await.map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(target_os = "android"))]
+    async fn wait<T: serde::de::DeserializeOwned>(&self, _what: &str, _args: impl Serialize) -> Res<T> {
         Err(ONLY_ANDROID.into())
     }
 
@@ -133,15 +153,16 @@ async fn print<R: Runtime>(app: AppHandle<R>, name: String, paper: Paper) -> Res
     app.state::<Media<R>>().ask::<serde_json::Value>("print", PrintArgs { name, paper }).map(|_| ())
 }
 
-/// Снимок, который WebView не открыл: содержимое файла в base64 → JPEG не больше `side` точек по длинной стороне.
+/// Снимки из галереи или, с `camera`, прямо с камеры — не больше `most`, каждый уменьшен до каждой из `sides` точек по длинной
+/// стороне. Отменили — ответ пустой.
 #[tauri::command]
-async fn jpeg<R: Runtime>(app: AppHandle<R>, data: String, side: u32) -> Res<Jpeg> {
-    app.state::<Media<R>>().ask("jpeg", JpegArgs { data, side })
+async fn pick<R: Runtime>(app: AppHandle<R>, camera: bool, most: u32, sides: Vec<u32>) -> Res<Picked> {
+    app.state::<Media<R>>().wait("pick", PickArgs { camera, most, sides }).await
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("kit-media")
-        .invoke_handler(tauri::generate_handler![print, jpeg])
+        .invoke_handler(tauri::generate_handler![print, pick])
         .setup(|app, api| {
             let dir = app.path().app_cache_dir()?.join("kit-media");
             sweep(&dir, SystemTime::now());
