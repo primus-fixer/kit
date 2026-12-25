@@ -1,0 +1,25 @@
+[package]
+name = "tauri-plugin-kit-bg"
+description = "Код приложения на kit без окна на Android: приёмники и службы в своём процессе зовут Rust приложения"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+repository.workspace = true
+# Ключ links нужен сборке Tauri: по нему она находит Android-часть модуля и подключает её к приложению.
+links = "tauri-plugin-kit-bg"
+
+[dependencies]
+tauri = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Вызов из Kotlin (JNI). На компьютере нужен только проверкам: функция та же, а вместо Android — обычная Java.
+jni = "0.21"
+ndk-context = "0.1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+# Библиотека для проверки вызова из Java.
+[[example]]
+name = "answer"
+crate-type = ["cdylib"]
