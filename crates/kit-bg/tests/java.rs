@@ -35,9 +35,10 @@ fn java_gets_answers_and_exceptions() {
         eprintln!("Java нет — проверка пропущена");
         return;
     }
-    let built: PathBuf = std::env::current_exe().unwrap().parent().unwrap().parent().unwrap().join("examples");
-    let library = built.join(format!("{}answer{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX));
-    assert!(library.exists(), "нет {}: её собирает cargo test вместе с примерами", library.display());
+    // Где лежит сама проверка, зависит от версии cargo, а примеры — всегда в папке сборки.
+    let name = format!("examples/{}answer{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
+    let me = std::env::current_exe().unwrap();
+    let library: PathBuf = me.ancestors().map(|dir| dir.join(&name)).find(|f| f.exists()).unwrap_or_else(|| panic!("нет {name}: её собирает cargo test вместе с примерами"));
     let dir = std::env::temp_dir().join(format!("kit-bg-{}", std::process::id()));
     let package = dir.join("io/github/primusfixer/kit/bg");
     std::fs::create_dir_all(&package).unwrap();
