@@ -50,7 +50,7 @@ TAKEN_PORTS = {
 }
 
 # Библиотеки kit для приложения и их папки в kit.
-KIT_CRATES = {"kit-core": "kit-core", "kit-secure": "kit-secure", "kit-tauri": "kit-tauri", "kit-cloud": "kit-cloud", "tauri-plugin-kit-update": "kit-update", "tauri-plugin-kit-bg": "kit-bg"}
+KIT_CRATES = {"kit-core": "kit-core", "kit-secure": "kit-secure", "kit-tauri": "kit-tauri", "kit-cloud": "kit-cloud", "tauri-plugin-kit-update": "kit-update", "tauri-plugin-kit-bg": "kit-bg", "tauri-plugin-kit-media": "kit-media"}
 # Имена с двойным подчёркиванием, которые не заполняются: их подставляют Tauri и Vite.
 NOT_TOKENS = {"__TAURI_INTERNALS__", "__APP_VERSION__"}
 

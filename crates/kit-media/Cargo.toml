@@ -1,0 +1,20 @@
+[package]
+name = "tauri-plugin-kit-media"
+description = "Снимки и печать приложений на kit на Android: печать страницы системой, «Поделиться» файлом, снимки, которые WebView не открывает"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+repository.workspace = true
+# Ключ links нужен сборке Tauri: по нему она находит Android-часть модуля и подключает её к приложению.
+links = "tauri-plugin-kit-media"
+
+[dependencies]
+tauri = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
