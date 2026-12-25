@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Проснуться после перезагрузки телефона. Сами приёмники и службы, а с ними и разрешение на точное время
+         (`USE_EXACT_ALARM`), если оно нужно, объявляет приложение. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+</manifest>
