@@ -255,8 +255,35 @@ fn not_opened(n: &AppNames) -> String {
     format!("«{}» не {} за 40 секунд: откройте {} вручную и повторите запрос.", n.name, n.g("открылся", "открылась"), n.g("его", "её"))
 }
 
+/// Потоки посредника открыло приложение Claude, и в Windows их унаследовал бы каждый, кого посредник запустит: Claude ждал
+/// бы конца вывода, пока открыто запущенное приложение.
+#[cfg(windows)]
+mod streams {
+    use std::os::windows::io::{AsRawHandle, RawHandle};
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetHandleInformation(handle: RawHandle, mask: u32, flags: u32) -> i32;
+    }
+    const HANDLE_FLAG_INHERIT: u32 = 1;
+
+    /// Наследуют ли описатель запущенные программы.
+    pub fn inherit(handle: RawHandle, yes: bool) {
+        // SAFETY: только меняет признак описателя; с неверным вызов ничего не делает.
+        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, if yes { HANDLE_FLAG_INHERIT } else { 0 }) };
+    }
+
+    pub fn keep() {
+        for own in [std::io::stdin().as_raw_handle(), std::io::stdout().as_raw_handle(), std::io::stderr().as_raw_handle()] {
+            inherit(own, false);
+        }
+    }
+}
+
 /// Запустить приложение отдельно от приложения Claude (чтобы оно не закрылось вместе с ним).
 fn launch() -> bool {
+    #[cfg(windows)]
+    streams::keep();
     let Ok(exe) = std::env::current_exe() else { return false };
     let mut cmd = std::process::Command::new(&exe);
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
@@ -411,6 +438,28 @@ mod tests {
         let port = app(&dir);
         write_link(&dir, &Link { port, token: "cd".repeat(32), pid: 1, app: "1.2.3".into() }).unwrap();
         assert_eq!(call_app(&C, &dir, "summary", &json!({})), Err(CallError::NotRunning));
+    }
+
+    /// Запущенное приложение не держит вывод посредника: его конец приложение Claude видит сразу.
+    #[cfg(windows)]
+    #[test]
+    fn a_launched_app_does_not_hold_the_streams() {
+        use std::os::windows::io::AsRawHandle;
+        // Сколько ждать конца вывода, если посредник запустил программу секунды на три и закрылся.
+        let wait = |inherited: bool| {
+            let (mut out, own) = std::io::pipe().unwrap();
+            streams::inherit(own.as_raw_handle(), inherited);
+            let null = std::process::Stdio::null;
+            let mut app = std::process::Command::new("ping").args(["-n", "4", "127.0.0.1"]).stdin(null()).stdout(null()).stderr(null()).spawn().unwrap();
+            drop(own);
+            let started = Instant::now();
+            out.read_to_end(&mut Vec::new()).unwrap();
+            let waited = started.elapsed();
+            app.wait().unwrap();
+            waited
+        };
+        assert!(wait(true) > Duration::from_secs(2), "так было: вывод держит запущенная программа");
+        assert!(wait(false) < Duration::from_secs(1));
     }
 
     /// Порт заняла другая программа: она не знает ключа — запрос с аргументами к ней не уходит.
