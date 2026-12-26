@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Другим приложениям виден только файл из «Поделиться» и место, куда камера кладёт снимок, — папка kit-media в кэше. -->
+<paths>
+    <cache-path name="kit-media" path="kit-media/" />
+</paths>

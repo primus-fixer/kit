@@ -27,9 +27,18 @@ pub struct Blobs {
     pub max: usize,
     /// Подходит ли вложение по типу и первым байтам: под видом снимка не пролезет что-то другое.
     pub check: fn(&str, &[u8]) -> bool,
-    /// Поля записей со ссылкой на вложение — пути JSON для SQLite, например `$.cover`.
+    /// Поля записей со ссылкой на вложение — пути JSON для SQLite: `$.cover` — в любой записи, `photo/$.small` — только у
+    /// записей вида `photo`. Записей много, а снимки у немногих — с видом быстрее: остальные не читаются.
     pub refs: &'static [&'static str],
 }
+
+/// JPEG по типу и первым байтам — готовый ответ для [`Blobs::check`].
+pub fn is_jpeg(mime: &str, data: &[u8]) -> bool {
+    mime == "image/jpeg" && data.starts_with(&[0xFF, 0xD8, 0xFF])
+}
+
+/// С какого времени на вложение никто не ссылается: номер → секунды. Местное значение, у каждого устройства своё.
+const LOOSE: &str = "blobs.loose";
 
 fn no_blob(_mime: &str, _data: &[u8]) -> bool {
     false
@@ -213,19 +222,48 @@ impl Store {
         db::blob_ids(&self.conn).map_err(db_err)
     }
 
+    /// Сколько вложений в базе и сколько они занимают, байт.
+    pub fn blobs_size(&self) -> Result<(u64, u64)> {
+        let (n, bytes): (i64, i64) = self.conn.query_row("SELECT count(*), coalesce(sum(size), 0) FROM blobs", [], |r| Ok((r.get(0)?, r.get(1)?))).map_err(db_err)?;
+        Ok((n.max(0) as u64, bytes.max(0) as u64))
+    }
+
     /// Номера вложений, на которые ссылаются живые записи (поля из [`Blobs::refs`]).
     pub fn referenced_blobs(&self) -> Result<BTreeSet<String>> {
-        let mut out = BTreeSet::new();
-        for path in self.blobs.refs {
-            let mut st = self.conn.prepare("SELECT json_extract(body, ?1) FROM items WHERE deleted = 0 AND body IS NOT NULL").map_err(db_err)?;
-            let rows = st.query_map([path], |r| r.get::<_, Option<String>>(0)).map_err(db_err)?;
-            for r in rows {
-                if let Some(id) = r.map_err(db_err)? {
-                    out.insert(id);
-                }
+        referenced(&self.conn, self.blobs.refs)
+    }
+
+    /// Убирает вложения, на которые уже `keep` секунд никто не ссылается; отвечает, сколько убрано. Срок считается с того
+    /// вызова, который первым застал вложение без записи, поэтому зовут его при запуске и раз в день. Запас нужен, чтобы
+    /// «Вернуть» нашло снимок на месте, а только что выбранный успели прикрепить к записи.
+    pub fn sweep_blobs(&mut self, keep: i64) -> Result<usize> {
+        self.sweep_at(now_secs(), keep)
+    }
+
+    fn sweep_at(&mut self, now: i64, keep: i64) -> Result<usize> {
+        let refs = self.blobs.refs;
+        let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(db_err)?;
+        let used = referenced(&tx, refs)?;
+        let was: BTreeMap<String, i64> = db::meta(&tx, LOOSE).map_err(db_err)?.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        let mut loose = BTreeMap::new();
+        let mut gone = 0;
+        for id in db::blob_ids(&tx).map_err(db_err)? {
+            if used.contains(&id) {
+                continue;
+            }
+            // Часы перевели назад — считаем заново: лишний срок лучше пропавшего снимка.
+            let since = was.get(&id).copied().filter(|t| *t <= now).unwrap_or(now);
+            if now - since >= keep {
+                gone += tx.execute("DELETE FROM blobs WHERE id = ?1", [&id]).map_err(db_err)?;
+            } else {
+                loose.insert(id, since);
             }
         }
-        Ok(out)
+        if loose != was {
+            db::set_meta(&tx, LOOSE, &serde_json::to_string(&loose)?).map_err(db_err)?;
+        }
+        tx.commit().map_err(db_err)?;
+        Ok(gone)
     }
 
     /// Вложения, на которые ссылаются записи, но которых нет (ещё не пришли с другого устройства).
@@ -288,6 +326,23 @@ impl Store {
         tx.commit().map_err(db_err)?;
         Ok(added)
     }
+}
+
+/// Номера вложений из полей живых записей; у пути может быть вид записи: `photo/$.small`.
+fn referenced(conn: &Connection, refs: &[&str]) -> Result<BTreeSet<String>> {
+    let mut out = BTreeSet::new();
+    for field in refs {
+        let (kind, path) = field.split_once("/$").map_or((None, field.to_string()), |(kind, rest)| (Some(kind), format!("${rest}")));
+        let sql = format!("SELECT json_extract(body, ?1) FROM items WHERE {} deleted = 0 AND body IS NOT NULL", if kind.is_some() { "kind = ?2 AND" } else { "?2 IS NULL AND" });
+        let mut st = conn.prepare(&sql).map_err(db_err)?;
+        let rows = st.query_map(params![path, kind], |r| r.get::<_, Option<String>>(0)).map_err(db_err)?;
+        for r in rows {
+            if let Some(id) = r.map_err(db_err)? {
+                out.insert(id);
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Событие журнала из строки базы.
@@ -421,11 +476,7 @@ mod tests {
         Note { id: id.into(), text: text.into(), photo: None }
     }
 
-    fn jpeg_ok(mime: &str, data: &[u8]) -> bool {
-        mime == "image/jpeg" && data.starts_with(&[0xFF, 0xD8, 0xFF])
-    }
-
-    static PHOTOS: Blobs = Blobs { max: 1024 * 1024, check: jpeg_ok, refs: &["$.photo"] };
+    static PHOTOS: Blobs = Blobs { max: 1024 * 1024, check: is_jpeg, refs: &["$.photo"] };
 
     fn jpeg(fill: u8) -> Vec<u8> {
         let mut v = vec![0xFF, 0xD8, 0xFF, 0xE0];
@@ -618,6 +669,48 @@ mod tests {
         assert!(b.missing_blobs().unwrap().is_empty());
         assert_eq!(b.blob(&id).unwrap().unwrap().1, data);
         assert_eq!(b.present_blobs().unwrap(), vec![id]);
+    }
+
+    #[test]
+    fn refs_may_name_the_kind_of_record() {
+        static ONLY: Blobs = Blobs { max: 1024 * 1024, check: is_jpeg, refs: &["photo/$.photo"] };
+        let dir = Tmp::new();
+        let mut s = Store::open(&dir.path().join("a.db"), &[7u8; 32], "aaaa", &ONLY).unwrap();
+        let [mine, other] = [jpeg(1), jpeg(2)].map(|d| s.put_blob("image/jpeg", &d).unwrap());
+        let with = |id: &str| Note { photo: Some(id.into()), ..note("1", "") };
+        s.put("photo", "1", &with(&mine)).unwrap();
+        s.put("note", "1", &with(&other)).unwrap();
+        assert_eq!(s.referenced_blobs().unwrap().into_iter().collect::<Vec<_>>(), [mine]);
+        assert_eq!(s.blobs_size().unwrap(), (2, 208));
+    }
+
+    /// Снимок без записи живёт ещё сутки: «Вернуть» находит его на месте, а только что выбранный успевают прикрепить.
+    #[test]
+    fn loose_blobs_are_swept_after_a_while() {
+        const DAY: i64 = 86_400;
+        let dir = Tmp::new();
+        let mut s = open(dir.path(), "a.db", "aaaa");
+        let [kept, dropped, fresh] = [1, 2, 3].map(|n| s.put_blob("image/jpeg", &jpeg(n)).unwrap());
+        let with = |id: &str, photo: &str| Note { photo: Some(photo.into()), ..note(id, "") };
+        s.put("note", "1", &with("1", &kept)).unwrap();
+        s.put("note", "2", &with("2", &dropped)).unwrap();
+        // Давно прикреплённый и только что удалённый: первый вызов его лишь замечает.
+        assert_eq!(s.sweep_at(1000 * DAY, DAY).unwrap(), 0);
+        s.delete("note", "2").unwrap();
+        assert_eq!(s.sweep_at(1000 * DAY + 60, DAY).unwrap(), 0);
+        assert!(s.has_blob(&dropped).unwrap() && s.has_blob(&fresh).unwrap());
+        // Вернули — срок забыт; удалили снова — считается заново.
+        s.put("note", "2", &with("2", &dropped)).unwrap();
+        assert_eq!(s.sweep_at(1001 * DAY, DAY).unwrap(), 1, "ни к чему не прикреплённый");
+        assert!(!s.has_blob(&fresh).unwrap());
+        s.delete("note", "2").unwrap();
+        assert_eq!(s.sweep_at(1002 * DAY, DAY).unwrap(), 0);
+        // Часы перевели назад: снимок не пропадает раньше срока.
+        assert_eq!(s.sweep_at(900 * DAY, DAY).unwrap(), 0);
+        assert_eq!(s.sweep_at(901 * DAY - 1, DAY).unwrap(), 0);
+        assert_eq!(s.sweep_at(901 * DAY, DAY).unwrap(), 1);
+        assert_eq!(s.present_blobs().unwrap(), vec![kept]);
+        assert_eq!(Store::event_count(&s).unwrap(), 5, "чистка в журнал не пишет");
     }
 
     #[test]
